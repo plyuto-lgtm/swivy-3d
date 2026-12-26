@@ -103,6 +103,7 @@ Model loadPCD(const std::string &path) {
     if ((q.size != 1 && q.size != 2 && q.size != 4 && q.size != 8) || q.count > 10000) throw bad();
     q.at = stride;
     stride += q.size * q.count;
+    if (!q.count) continue;  // named in the file, but without a value
     for (int k = 0; k < 3; k++) if (q.name == std::string(1, "xyz"[k])) xyz[k] = &q;
     if ((q.name == "rgb" || q.name == "rgba") && q.size == 4) rgb = &q;
     if (q.name == "intensity") strength = &q;

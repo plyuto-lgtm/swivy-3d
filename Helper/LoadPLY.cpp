@@ -155,6 +155,8 @@ Model loadPLY(const std::string &path) {
     if (e.props.empty()) continue;
     if (e.n > f.size) throw std::runtime_error("This PLY file is damaged.");
     if (e.name == "vertex") {
+      // A second list would not fit the normals, colors and faces of the first one.
+      if (!mesh.pos.empty()) throw std::runtime_error("This PLY file is damaged.");
       enum Slot { X, Y, Z, NX, NY, NZ, R, G, B, A, U, V, D0, D1, D2, None };
       std::vector<Slot> slots;
       std::vector<float> scale;
