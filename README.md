@@ -20,12 +20,12 @@ Open a model on your Mac, turn it around, look inside. That's all.
 
 <table>
 <tr>
-<td width="50%"><img src="Design/page/cad.webp" alt="A CAD flange from a STEP file"><br><b>Opens CAD files</b><br>STEP, IGES and BREP, without a CAD app.</td>
-<td width="50%"><img src="Design/page/cut.webp" alt="A camera lens cut open, with every glass element visible"><br><b>Looks inside</b><br>Cut a model open along X, Y or Z. Hide the parts you don't need.</td>
+<td width="50%" valign="top"><img src="Design/page/cad.webp" alt="A CAD flange from a STEP file"><br><b>Opens CAD files</b><br>STEP, IGES and BREP, without a CAD app.</td>
+<td width="50%" valign="top"><img src="Design/page/cut.webp" alt="A camera lens cut open, with every glass element visible"><br><b>Looks inside</b><br>Cut a model open along X, Y or Z. Hide the parts you don't need.</td>
 </tr>
 <tr>
-<td width="50%"><img src="Design/page/look.webp" alt="An impeller in its own colors"><br><b>Keeps the colors</b><br>See the original materials, or plain shading.</td>
-<td width="50%"><img src="Design/page/normals.webp" alt="The same impeller in the Normals look"><br><b>Shows the surface</b><br>The Normals look makes bad faces easy to find.</td>
+<td width="50%" valign="top"><img src="Design/page/look.webp" alt="An impeller in its own colors"><br><b>Keeps the colors</b><br>See the original materials, or plain shading.</td>
+<td width="50%" valign="top"><img src="Design/page/normals.webp" alt="The same impeller in the Normals look"><br><b>Shows the surface</b><br>The Normals look makes bad faces easy to find.</td>
 </tr>
 </table>
 
