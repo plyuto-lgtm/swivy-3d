@@ -7,6 +7,9 @@
 **Like Preview, but for 3D files.**<br>
 See that it's the right file, then open it in your 3D editor with one click.
 
+**[Download for Mac](https://github.com/plyuto-lgtm/swivy/releases/latest/download/Swivy-3D.dmg)**<br>
+<sub>Free. macOS 15 or later, Apple silicon.</sub>
+
 <br>
 
 <picture>
@@ -106,7 +109,7 @@ The app is then in `build/dd/Build/Products/Release/Swivy 3D.app`. Copy it to Ap
 - `Helper/` is `meshc`, a small C++ tool that reads files in its own process, so a damaged file can't crash the app.
 - STL, OBJ and PLY load on all cores (`Parallel.h`, `FastOBJ.cpp`). Formats that are not cached come to the app as shared memory, without a temporary file.
 - `Helper/OpenCASCADE/` has changed copies of some Open CASCADE files, so CAD files load on all cores. Each one says what it replaces.
-- `Vendor/` holds the prebuilt libraries, with Open CASCADE 8.0.2 for CAD.
+- `Vendor/` holds the prebuilt libraries, with Open CASCADE 8.0.2 for CAD. Only the headers that Swivy 3D uses are here. The rest is in [the Open CASCADE source](https://github.com/Open-Cascade-SAS/OCCT).
 - `Tests/make-rare.py <out folder>` writes a small, exact test file for each of the rare formats, and `Tests/stats.py` checks what the loader made of them.
 - `Tests/make-large.cpp` writes the large models from "How fast it opens" (not the gears), and `Swivy --time file...` measures them.
 - `Tests/render-all.sh <out folder> file...` draws files in every look.
