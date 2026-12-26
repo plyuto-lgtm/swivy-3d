@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds Facet, signs it, and packs it as build/release/Facet-<version>.dmg.
+# Builds Swivy, signs it, and packs it as build/release/Swivy-<version>.dmg.
 #   ./release.sh              signs with "Developer ID Application" and has Apple notarize the result
 #   ./release.sh --test       signs with "Apple Development": opens without questions only on your own Macs
 #   ./release.sh --notarize <dmg>   only sends a finished DMG to Apple
@@ -27,26 +27,26 @@ done
 
 OUT=build/release; STAGE=$OUT/dmg; mkdir -p $OUT
 xcodegen generate --quiet
-xcodebuild -project Facet.xcodeproj -scheme Facet -configuration Release -derivedDataPath $OUT/dd build 2>&1 | grep -E "error:|\*\* BUILD" | sort -u
+xcodebuild -project Swivy.xcodeproj -scheme Swivy -configuration Release -derivedDataPath $OUT/dd build 2>&1 | grep -E "error:|\*\* BUILD" | sort -u
 rm -rf build/release/dmg; mkdir -p $STAGE
-ditto $OUT/dd/Build/Products/Release/Facet.app $STAGE/Facet.app
+ditto $OUT/dd/Build/Products/Release/Swivy.app $STAGE/Swivy.app
 
 # From the inside out: every part has its own signature.
-APP=$STAGE/Facet.app; EXT=$APP/Contents/PlugIns/FacetPreview.appex
+APP=$STAGE/Swivy.app; EXT=$APP/Contents/PlugIns/SwivyPreview.appex
 sign() { codesign --force --sign $ID --options runtime --timestamp "$@" }
-sign --entitlements Preview/Loader.entitlements $EXT/Contents/XPCServices/FacetLoader.xpc
+sign --entitlements Preview/Loader.entitlements $EXT/Contents/XPCServices/SwivyLoader.xpc
 sign --entitlements Preview/Preview.entitlements $EXT
 sign $APP/Contents/Helpers/meshc
 sign $APP
 codesign --verify --deep --strict $APP
 
 ln -s /Applications $STAGE/Applications
-DMG=$OUT/Facet-$(defaults read "$PWD/$APP/Contents/Info" CFBundleShortVersionString)$NAME.dmg
-hdiutil create -quiet -ov -volname Facet -srcfolder $STAGE -fs APFS -format ULFO $DMG
+DMG=$OUT/Swivy-$(defaults read "$PWD/$APP/Contents/Info" CFBundleShortVersionString)$NAME.dmg
+hdiutil create -quiet -ov -volname Swivy -srcfolder $STAGE -fs APFS -format ULFO $DMG
 codesign --force --sign $ID --timestamp $DMG
 
 # macOS must not list these build copies next to the installed app.
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/$OUT/dd/Build/Products/Release/Facet.app" || true
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$PWD/$OUT/dd/Build/Products/Release/Swivy.app" || true
 rm -rf build/release/dmg
 
 [[ $1 == --test ]] || notarize $DMG

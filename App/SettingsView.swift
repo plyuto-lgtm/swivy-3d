@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Choose which formats open in Facet when you double-click them in Finder.
+/// Choose which formats open in Swivy when you double-click them in Finder.
 struct SettingsView: View {
     @State private var on: Set<Format> = []
     @State private var busy = false
@@ -12,7 +12,7 @@ struct SettingsView: View {
                     Toggle(format.name, isOn: Binding { on.contains(format) } set: { set([format], $0) })
                 }
             } header: {
-                Text("Open these files in Facet by default")
+                Text("Open these files in Swivy by default")
             } footer: {
                 HStack {
                     Spacer()

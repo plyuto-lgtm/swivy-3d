@@ -20,7 +20,7 @@ final class ModelDocument: NSDocument {
 
     /// Returns at once. The window opens first and the model follows.
     nonisolated override func read(from url: URL, ofType typeName: String) throws {
-        guard let format = Format(url: url) else { throw ModelError("Facet can’t open this kind of file.") }
+        guard let format = Format(url: url) else { throw ModelError("Swivy can’t open this kind of file.") }
         guard FileManager.default.isReadableFile(atPath: url.path) else { throw CocoaError(.fileReadNoPermission, userInfo: [NSURLErrorKey: url]) }
         MainActor.assumeIsolated {
             self.format = format

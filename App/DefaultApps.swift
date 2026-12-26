@@ -1,7 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Which files open in Facet when you double-click them in Finder.
+/// Which files open in Swivy when you double-click them in Finder.
 enum DefaultApps {
     /// Files for exchange between apps. Project files stay with the app that made them.
     static var common: [Format] { Format.allCases.filter { !$0.hasOwnApp } }
@@ -44,8 +44,8 @@ enum DefaultApps {
 
     static func question() -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = "Open 3D files in Facet?"
-        alert.informativeText = "STEP, STL, OBJ, glTF and other 3D files will open in Facet. Blender, Plasticity and other project files stay with their own apps."
+        alert.messageText = "Open 3D files in Swivy?"
+        alert.informativeText = "STEP, STL, OBJ, glTF and other 3D files will open in Swivy. Blender, Plasticity and other project files stay with their own apps."
         alert.addButton(withTitle: "Make Default")
         alert.addButton(withTitle: "Not Now")
         return alert

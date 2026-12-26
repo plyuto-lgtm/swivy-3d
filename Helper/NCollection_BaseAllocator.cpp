@@ -11,7 +11,7 @@
 // Alternatively, this file may be used under the terms of Open CASCADE
 // commercial license or contractual agreement.
 
-// Changed for Facet (2026-12-24): one allocator per thread instead of one for all, see CommonBaseAllocator.
+// Changed for Swivy (2026-12-24): one allocator per thread instead of one for all, see CommonBaseAllocator.
 // This file replaces the same one inside Vendor/lib.
 
 #include <NCollection_BaseAllocator.hxx>

@@ -47,21 +47,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return item
         }
 
-        let app = menu("Facet")
-        add(app, "About Facet", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        let app = menu("Swivy")
+        add(app, "About Swivy", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
         app.addItem(.separator())
         add(app, "Settings…", #selector(showSettings), ",")
-        add(app, "Make Facet the Default…", #selector(makeDefault))
+        add(app, "Make Swivy the Default…", #selector(makeDefault))
         app.addItem(.separator())
         let services = add(app, "Services", nil)
         services.submenu = NSMenu()
         NSApp.servicesMenu = services.submenu
         app.addItem(.separator())
-        add(app, "Hide Facet", #selector(NSApplication.hide(_:)), "h")
+        add(app, "Hide Swivy", #selector(NSApplication.hide(_:)), "h")
         add(app, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
         add(app, "Show All", #selector(NSApplication.unhideAllApplications(_:)))
         app.addItem(.separator())
-        add(app, "Quit Facet", #selector(NSApplication.terminate(_:)), "q")
+        add(app, "Quit Swivy", #selector(NSApplication.terminate(_:)), "q")
 
         let file = menu("File")
         add(file, "Open…", #selector(NSDocumentController.openDocument(_:)), "o")

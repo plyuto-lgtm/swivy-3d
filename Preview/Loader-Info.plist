@@ -5,13 +5,13 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
-	<string>FacetLoader</string>
+	<string>SwivyLoader</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.plyuto.facet.preview.loader</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>FacetLoader</string>
+	<string>SwivyLoader</string>
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>

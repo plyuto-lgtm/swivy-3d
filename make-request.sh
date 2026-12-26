@@ -5,7 +5,7 @@
 set -e
 umask 077
 [[ -n $1 && -n $2 ]] || { echo 'Usage: ./make-request.sh "Your Name" you@example.com'; exit 1 }
-OUT=${3:-$HOME/Desktop/Facet.certSigningRequest}
+OUT=${3:-$HOME/Desktop/Swivy.certSigningRequest}
 CHAIN=${4:-$HOME/Library/Keychains/login.keychain-db}
 [[ -e $OUT ]] && { echo "$OUT is already there. Upload that one."; exit 1 }
 TMP=$(mktemp -d); trap 'rm -f "$TMP/key.pem" "$TMP/request"; rmdir "$TMP"' EXIT

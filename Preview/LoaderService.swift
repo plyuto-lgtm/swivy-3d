@@ -29,7 +29,7 @@ nonisolated enum LoaderService {
             if let done = xpc_dictionary_get_string(event, "done") {
                 var error = String(cString: done)
                 // macOS lets a preview read only the file itself.
-                if error.contains(".bin") { error = "This model is split into several files. Open it in Facet to see it." }
+                if error.contains(".bin") { error = "This model is split into several files. Open it in Swivy to see it." }
                 result.continuation.finish(throwing: error.isEmpty ? nil : ModelError(error))
             } else { progress(xpc_dictionary_get_double(event, "progress")) }
         }

@@ -1,6 +1,6 @@
 import SceneKit
 
-/// Test hook: Facet --render <out folder> file...
+/// Test hook: Swivy --render <out folder> file...
 /// Draws every file in each look, so all formats can be checked at once. With --cut the models are cut open.
 enum RenderTest {
     static func run(_ arguments: [String]) {
@@ -32,7 +32,7 @@ enum RenderTest {
         }
     }
 
-    /// Facet --gestures file: sends real mouse and trackpad events and checks that the camera reacts.
+    /// Swivy --gestures file: sends real mouse and trackpad events and checks that the camera reacts.
     static func gestures(_ path: String) {
         Task {
             let url = URL(filePath: path)
@@ -178,7 +178,7 @@ enum RenderTest {
         return Double(zip(x, y).count { abs(Int($0) - Int($1)) > 24 }) / Double(x.count)
     }
 
-    /// Facet --toolbar file from to step: tries these window widths, with and without the sidebar, and checks that a resting window does no work.
+    /// Swivy --toolbar file from to step: tries these window widths, with and without the sidebar, and checks that a resting window does no work.
     /// The window stays behind all others and is invisible.
     static func toolbar(_ path: String, from: Double, to: Double, step: Double) {
         func used() -> Double { Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9 }

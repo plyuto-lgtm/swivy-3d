@@ -1,4 +1,4 @@
-name: Facet
+name: Swivy
 options:
   bundleIdPrefix: com.plyuto
   deploymentTarget: { macOS: "15.0" }
@@ -18,7 +18,7 @@ settings:
     DEPLOYMENT_POSTPROCESSING: YES
     STRIP_STYLE: all
 targets:
-  Facet:
+  Swivy:
     type: application
     platform: macOS
     sources:
@@ -26,13 +26,13 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.plyuto.facet
-        PRODUCT_NAME: Facet
+        PRODUCT_NAME: Swivy
         INFOPLIST_FILE: App/Info.plist
         SWIFT_OBJC_BRIDGING_HEADER: App/Shared.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         OTHER_LDFLAGS: ["-weak_framework", "USDKit"]
     dependencies:
-      - target: FacetPreview
+      - target: SwivyPreview
     postBuildScripts:
       - name: Build and embed the file loader
         basedOnDependencyAnalysis: false
@@ -44,7 +44,7 @@ targets:
           cat "$SRCROOT"/Vendor/licenses/* > "$CODESIGNING_FOLDER_PATH/Contents/Resources/Licenses.txt"
           codesign -f -s "${EXPANDED_CODE_SIGN_IDENTITY:--}" -o runtime "$CODESIGNING_FOLDER_PATH/Contents/Helpers/meshc"
   # The Space preview in Finder.
-  FacetPreview:
+  SwivyPreview:
     type: app-extension
     platform: macOS
     sources:
@@ -59,7 +59,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.plyuto.facet.preview
-        PRODUCT_NAME: FacetPreview
+        PRODUCT_NAME: SwivyPreview
         INFOPLIST_FILE: Preview/Info.plist
         CODE_SIGN_ENTITLEMENTS: Preview/Preview.entitlements
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SPACE_PREVIEW
@@ -71,8 +71,8 @@ targets:
         script: |
           set -e
           "$SRCROOT/build-helper.sh" "$SRCROOT/build/helper"
-          XPC="$CODESIGNING_FOLDER_PATH/Contents/XPCServices/FacetLoader.xpc"
+          XPC="$CODESIGNING_FOLDER_PATH/Contents/XPCServices/SwivyLoader.xpc"
           mkdir -p "$XPC/Contents/MacOS"
-          cp "$SRCROOT/build/helper/meshc" "$XPC/Contents/MacOS/FacetLoader"
+          cp "$SRCROOT/build/helper/meshc" "$XPC/Contents/MacOS/SwivyLoader"
           cp "$SRCROOT/Preview/Loader-Info.plist" "$XPC/Contents/Info.plist"
           codesign -f -s "${EXPANDED_CODE_SIGN_IDENTITY:--}" -o runtime --entitlements "$SRCROOT/Preview/Loader.entitlements" "$XPC"
