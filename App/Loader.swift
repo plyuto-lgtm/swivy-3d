@@ -19,7 +19,7 @@ nonisolated enum Loader {
 
         try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
         let target = cache.appending(path: try key(for: url) + ".mesh")
-        if format.isCached, let file = try? MeshFile(url: target, device: device) {
+        if format.isCached, let file = try? MeshFile(url: target) {
             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: target.path)
             return file.makeModel()
         }
@@ -40,10 +40,10 @@ nonisolated enum Loader {
         }
         try Task.checkCancellation()
         // The Space preview has no shared memory, so there it is a file. The mapping outlives it.
-        guard format.isCached else { return try MeshFile(url: temp, device: device).makeModel() }
+        guard format.isCached else { return try MeshFile(url: temp).makeModel() }
         // One atomic step, so two windows can load the same file at the same time.
         guard rename(temp.path, target.path) == 0 else { throw ModelError("The preview could not be saved.") }
-        let model = try MeshFile(url: target, device: device).makeModel()
+        let model = try MeshFile(url: target).makeModel()
         trimCache()
         return model
     }
@@ -64,7 +64,7 @@ nonisolated enum Loader {
             guard fd >= 0 else { throw ModelError("This model is too large for this Mac.") }
             defer { close(fd) }
             try await run(helper, [kind, url.path, "-"], environment: environment, input: FileHandle(fileDescriptor: fd), progress: progress)
-            return try MeshFile(fd: fd, shared: true, device: device)
+            return try MeshFile(fd: fd, shared: true)
         }
     }
 
@@ -90,7 +90,10 @@ nonisolated enum Loader {
         process.standardError = FileHandle.nullDevice
         process.standardInput = input
         let exit = AsyncStream<Void>.makeStream()
-        process.terminationHandler = { _ in exit.continuation.finish() }
+        process.terminationHandler = { process in
+            running.withLock { _ = $0.removeValue(forKey: ObjectIdentifier(process)) }
+            exit.continuation.finish()
+        }
         var failure: String?
         try await withTaskCancellationHandler {
             try Task.checkCancellation()
@@ -100,15 +103,17 @@ nonisolated enum Loader {
             for await line in lines(of: pipe.fileHandleForReading) {
                 if line.hasPrefix("progress "), let f = Double(line.dropFirst(9)) { progress?(f) }
                 if line.hasPrefix("error ") { failure = String(line.dropFirst(6)) }
+                // Everything is written. The helper needs a moment to end, and nobody has to wait for it.
+                if line == "done" { return }
             }
             for await _ in exit.stream {}
+            try Task.checkCancellation()
+            if let failure { throw ModelError(failure) }
+            if process.terminationReason == .uncaughtSignal || process.terminationStatus != 0 { throw HelperCrash() }
         } onCancel: {
             if process.isRunning { process.terminate() }
         }
-        running.withLock { _ = $0.removeValue(forKey: ObjectIdentifier(process)) }
         try Task.checkCancellation()
-        if let failure { throw ModelError(failure) }
-        if process.terminationReason == .uncaughtSignal || process.terminationStatus != 0 { throw HelperCrash() }
     }
 
     /// Lines as they arrive. `FileHandle.bytes` would make every window wait for the slowest file.
@@ -265,7 +270,7 @@ nonisolated enum Loader {
 
     private static func key(for url: URL) throws -> String {
         let v = try url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let text = "7|\(url.path)|\(v.fileSize ?? 0)|\(v.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+        let text = "8|\(url.path)|\(v.fileSize ?? 0)|\(v.contentModificationDate?.timeIntervalSince1970 ?? 0)"
         return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 

@@ -8,6 +8,7 @@ final class PreviewController: NSViewController, QLPreviewingController {
     private var task: Task<Void, Never>?
 
     override func loadView() {
+        Task.detached(priority: .userInitiated) { _ = ModelView.light }
         view = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
         preferredContentSize = view.frame.size
         modelView.unregisterDraggedTypes()

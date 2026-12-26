@@ -95,7 +95,7 @@ bool readFaces(const Element &e, Reader &r, Mesh &mesh) {
   }
   if (tri[chunks] > 150000000) throw std::runtime_error("This model is too large to show.");
   const size_t n = mesh.pos.size();
-  mesh.idx.resize(tri[chunks] * 3);
+  { memory::Result here; mesh.idx.resize(tri[chunks] * 3); }
   std::atomic<bool> bad{false};
   Steps steps(0.4, 0.7, std::max<size_t>(chunks, 1));
   par(e.n, kChunk, [&](size_t c, size_t b, size_t z) {

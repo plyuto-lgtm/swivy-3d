@@ -2,19 +2,50 @@
 // binary file that the app maps into memory.
 #pragma once
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
+
+// macOS needs 45 ms for every new GB of memory, on one core or on all of them. For big models that was more than half
+// of the time, so big blocks are used again, and the result is written once, right where the app reads it.
+namespace memory {
+void *take(size_t bytes);
+void give(void *p, size_t bytes);
+/// Frees what waits for the next use.
+void clear();
+/// Results from here on go to this shared memory. False when it can't be used.
+bool share(int fd);
+/// While one of these exists, new blocks of this thread are parts of the result.
+struct Result { Result(); ~Result(); };
+/// Gets the pages of a new block on a thread of its own while the others work. The block must live until `Ahead` ends.
+struct Ahead {
+  std::thread thread;
+  std::atomic<bool> stop{false};
+  void go(void *p, size_t bytes);
+  ~Ahead() { stop = true; if (thread.joinable()) thread.join(); }
+};
+/// The last block of the result only needs `to` of its `from` bytes. The rest is free again.
+void trim(void *p, size_t from, size_t to);
+/// Where a block starts in the shared memory. 0 when it is somewhere else.
+size_t place(const void *p);
+char *start();
+size_t used();
+}  // namespace memory
 
 // Memory that starts empty instead of zero, so all cores can fill it. resize(n) leaves new items unset.
 template <class T> struct Raw : std::allocator<T> {
   template <class U> struct rebind { using other = Raw<U>; };
   template <class U> void construct(U *) {}
+  T *allocate(size_t n) { return static_cast<T *>(memory::take(n * sizeof(T))); }
+  void deallocate(T *p, size_t n) { memory::give(p, n * sizeof(T)); }
 };
 template <class T> using Array = std::vector<T, Raw<T>>;
 
@@ -92,7 +123,17 @@ struct Layer { std::string name; int parent = -1; bool hidden = false; };
 // Triangles start ..< start + count of a mesh belong to this layer (counted in indices).
 struct Run { int layer; uint32_t start, count; };
 
+/// Vertices in their final form, one after the other. The position comes first.
+struct Packed {
+  Array<char> bytes;
+  size_t count = 0, stride = 0;
+  size_t nrm = 0, uv[2] = {}, col = 0;  // where each starts in a vertex. 0: there is none
+  bool half = false;                    // colors are four half floats
+  Vec3 lo{INFINITY, INFINITY, INFINITY}, hi{-INFINITY, -INFINITY, -INFINITY};  // the box around everything that is drawn
+};
+
 struct Mesh {
+  Packed packed;  // when it has vertices, pos, nrm, uv and col are empty
   int material = 0, layer = -1;
   bool points = false;
   Array<Vec3> pos, nrm;
@@ -120,12 +161,20 @@ struct Mapped {
   size_t size = 0;
   explicit Mapped(const std::string &path);
   ~Mapped();
+  /// Copies a part of the file. For big files this is faster than looking at `data`.
+  void copy(size_t at, size_t bytes, void *to) const;
   Mapped(const Mapped &) = delete;
+ private:
+  int fd = -1;
 };
 
 void append(Mesh &dst, const Mesh &src, const Mat4 &t);
 void mergeByMaterial(Model &m);
-void makeNormals(Mesh &m, float creaseDegrees);
+/// `pack`: nothing needs the separate lists after this.
+void makeNormals(Mesh &m, float creaseDegrees, bool pack = true);
+/// Makes a mesh with normals from triangles that repeat their points. read(from, count, room) returns where the three
+/// points of the first triangle start. The next ones follow every `stride` bytes.
+void weld(Mesh &m, size_t triangles, size_t stride, float creaseDegrees, const std::function<const char *(size_t, size_t, std::vector<char> &)> &read);
 void makeTangents(Mesh &m, int uvSet);
 void tidyLayers(Model &m);
 void progress(double fraction);
@@ -139,4 +188,16 @@ Model load3MF(const std::string &path);
 Model loadGLTF(const std::string &path);
 Model loadFBX(const std::string &path, bool obj);
 Model loadPlasticity(const std::string &path);
+Model load3DS(const std::string &path);
+Model loadOFF(const std::string &path);
+Model loadAMF(const std::string &path);
+Model loadLWO(const std::string &path);
+Model loadVOX(const std::string &path);
+Model loadDraco(const std::string &path);
+Model loadScene(const std::string &path);  // VRML, X3D, Inventor
+Model loadDXF(const std::string &path);
+Model loadPCD(const std::string &path);
+Model loadLAS(const std::string &path);
+Model loadXYZ(const std::string &path);
+Model loadSplat(const std::string &path);
 Model loadCAD(const std::string &path, const std::string &kind);

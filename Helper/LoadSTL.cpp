@@ -54,7 +54,6 @@ static void readText(const char *text, size_t size, Array<Vec3> &out) {
 }
 
 Model loadSTL(const std::string &path) {
-  constexpr size_t kChunk = 1 << 15;
   Mapped f(path);
   Model m;
   m.up = "z";
@@ -71,33 +70,18 @@ Model loadSTL(const std::string &path) {
     if (need > f.size) { n = uint32_t((f.size - 84) / 50); m.notice = "The file is cut off. Only a part of the model is shown."; }
     if (!n) throw std::runtime_error("This STL file has no triangles.");
     if (n > 150000000) throw std::runtime_error("This model is too large to show.");
-    mesh.pos.resize(size_t(n) * 3);
-    Steps steps(0, 0.6, n / kChunk + 1);
-    par(n, kChunk, [&](size_t, size_t b, size_t e) {
-      for (size_t t = b; t < e; t++) memcpy(static_cast<void *>(&mesh.pos[t * 3]), f.data + 84 + t * 50 + 12, 36);
-      steps.next();
+    weld(mesh, n, 50, 30, [&](size_t from, size_t count, std::vector<char> &room) {
+      room.resize(count * 50);
+      f.copy(84 + from * 50, room.size(), room.data());
+      return room.data() + 12;
     });
   } else {
-    readText(reinterpret_cast<const char *>(f.data), f.size, mesh.pos);
-    mesh.pos.resize(mesh.pos.size() / 3 * 3);
-    if (mesh.pos.empty()) throw std::runtime_error("This STL file has no triangles.");
+    Array<Vec3> corners;
+    readText(reinterpret_cast<const char *>(f.data), f.size, corners);
+    if (corners.size() < 3) throw std::runtime_error("This STL file has no triangles.");
+    if (corners.size() > 450000000) throw std::runtime_error("This model is too large to show.");
+    weld(mesh, corners.size() / 3, 36, 30, [&](size_t from, size_t, std::vector<char> &) { return reinterpret_cast<const char *>(&corners[from * 3]); });
   }
-  // Drop triangles with broken numbers so they can't ruin the size and camera.
-  std::atomic<bool> broken{false};
-  par(mesh.pos.size(), kChunk, [&](size_t, size_t b, size_t e) {
-    float bad = 0;  // stays 0 for normal numbers, and becomes NaN for the others
-    for (size_t i = b; i < e; i++) { const Vec3 &v = mesh.pos[i]; bad += (v.x - v.x) + (v.y - v.y) + (v.z - v.z); }
-    if (!(bad == 0)) broken = true;
-  });
-  size_t w = broken ? 0 : mesh.pos.size();
-  if (broken) for (size_t t = 0; t + 2 < mesh.pos.size(); t += 3) {
-    bool ok = true;
-    for (size_t k = 0; k < 3; k++) { Vec3 v = mesh.pos[t + k]; ok &= std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
-    if (ok) for (size_t k = 0; k < 3; k++) mesh.pos[w++] = mesh.pos[t + k];
-  }
-  mesh.pos.resize(w);
-  mesh.idx.resize(w);
-  par(w, kChunk, [&](size_t, size_t b, size_t e) { for (size_t i = b; i < e; i++) mesh.idx[i] = uint32_t(i); });
   m.meshes.push_back(std::move(mesh));
   return m;
 }

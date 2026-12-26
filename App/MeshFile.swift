@@ -34,8 +34,8 @@ nonisolated final class MeshFile: @unchecked Sendable {
     }
     struct Mesh: Decodable {
         var material: Int, points: Bool, vertexCount: Int, indexCount: Int
-        var stride: Int, vertices: Int, idx: Int
-        var nrm: Int?, uv0: Int?, uv1: Int?, col: Int?, tan: Int?
+        var stride: Int, vertices: Int, idx: Int  // idx: 0 when every vertex is one point
+        var nrm: Int?, uv0: Int?, uv1: Int?, col: Int?, tan: Int?, half: Bool?  // half: small color numbers
         var min: [Float], max: [Float], runs: [Int], boxes: [Float]
     }
     struct Image: Decodable { var path: String, offset: Int, length: Int }
@@ -47,42 +47,34 @@ nonisolated final class MeshFile: @unchecked Sendable {
     }
 
     let header: Header
-    private let buffer: MTLBuffer
-    private let start: Int
+    private let map: UnsafeMutableRawPointer, length: Int
+    deinit { munmap(map, length) }
 
-    convenience init(url: URL, device: MTLDevice) throws {
+    convenience init(url: URL) throws {
         let fd = open(url.path, O_RDONLY)
         guard fd >= 0 else { throw ModelError("The preview could not be opened.") }
         defer { close(fd) }
-        try self.init(fd: fd, shared: false, device: device)
+        try self.init(fd: fd, shared: false)
     }
 
-    /// `shared`: this is shared memory and not a file.
-    init(fd: Int32, shared: Bool, device: MTLDevice) throws {
+    /// `shared`: this is shared memory and not a file. See `Writer` in the helper for the layout.
+    init(fd: Int32, shared: Bool) throws {
+        let page = Int(getpagesize()), flags = shared ? MAP_SHARED : MAP_PRIVATE
         var info = stat()
         fstat(fd, &info)
-        let size = Int(info.st_size)
-        let page = Int(getpagesize())
-        let length = (size + page - 1) / page * page
-        guard size > 16, let map = mmap(nil, length, PROT_READ | PROT_WRITE, shared ? MAP_SHARED : MAP_PRIVATE, fd, 0), map != MAP_FAILED else {
-            throw ModelError("The preview could not be opened.")
-        }
-        let first = Int(map.load(fromByteOffset: 8, as: UInt64.self))
-        guard first > 16, first <= size,
-              let json = String(bytes: UnsafeRawBufferPointer(start: map + 16, count: first - 16), encoding: .utf8)
-                ?? String(bytes: UnsafeRawBufferPointer(start: map + 16, count: first - 16), encoding: .isoLatin1),
-              let end = json.lastIndex(of: "}"),
-              let header = try? JSONDecoder().decode(Header.self, from: Data(json[...end].utf8)) else {
-            munmap(map, length)
+        guard info.st_size > page, let first = mmap(nil, page, PROT_READ, flags, fd, 0), first != MAP_FAILED else { throw ModelError("The preview could not be opened.") }
+        let head = (1..<4).map { first.load(fromByteOffset: $0 * 8, as: UInt64.self) }, limit = UInt64(info.st_size)
+        munmap(first, page)
+        guard head[0] >= page, head[1] > 0, head[2] <= limit, head[0] <= head[2], head[1] <= head[2] - head[0] else { throw ModelError("The preview could not be read.") }
+        length = (Int(head[2]) + page - 1) / page * page
+        guard let all = mmap(nil, length, PROT_READ | PROT_WRITE, flags, fd, 0), all != MAP_FAILED else { throw ModelError("This model is too large for this Mac.") }
+        map = all
+        let json = UnsafeRawBufferPointer(start: map + Int(head[0]), count: Int(head[1]))
+        guard let text = String(bytes: json, encoding: .utf8) ?? String(bytes: json, encoding: .isoLatin1), let header = try? JSONDecoder().decode(Header.self, from: Data(text.utf8)) else {
+            munmap(all, length)
             throw ModelError("The preview could not be read.")
         }
-        guard let buffer = device.makeBuffer(bytesNoCopy: map, length: length, options: .storageModeShared, deallocator: { munmap($0, $1) }) else {
-            munmap(map, length)
-            throw ModelError("This model is too large for this Mac.")
-        }
         self.header = header
-        self.buffer = buffer
-        self.start = first
     }
 
     func makeModel() -> LoadedModel {
@@ -98,14 +90,20 @@ nonisolated final class MeshFile: @unchecked Sendable {
         var meshes: [MeshPart] = []
         var lo = SIMD3<Float>(repeating: .infinity), hi = SIMD3<Float>(repeating: -.infinity)
         for mesh in header.meshes where mesh.indexCount > 0 && mesh.min[0] <= mesh.max[0] {
-            guard let vertices = block(mesh.vertices, mesh.vertexCount * mesh.stride), let indices = block(mesh.idx, mesh.indexCount * 4) else { continue }
+            guard let vertices = block(mesh.vertices, mesh.vertexCount * mesh.stride) else { continue }
+            let indices = mesh.idx == 0 ? nil : block(mesh.idx, mesh.indexCount * 4)
+            guard indices != nil || mesh.points else { continue }
             func source(_ offset: Int?, _ semantic: SCNGeometrySource.Semantic, _ format: MTLVertexFormat) -> SCNGeometrySource? {
                 offset.map { SCNGeometrySource(buffer: vertices, vertexFormat: format, semantic: semantic, vertexCount: mesh.vertexCount, dataOffset: $0, dataStride: mesh.stride) }
             }
+            // SceneKit reads every color twice to look for see-through ones. With millions of points that takes longer than
+            // reading the file, so their colors travel in a place where it does not look.
+            let tinted = mesh.points && mesh.half == true && mesh.col != nil
             let sources = [source(0, .vertex, .float3), source(mesh.nrm, .normal, .float3), source(mesh.uv0, .texcoord, .float2),
-                           source(mesh.uv1, .texcoord, .float2), source(mesh.col, .color, .float4), source(mesh.tan, .tangent, .float4)].compactMap { $0 }
-            let element = SCNGeometryElement(buffer: indices, primitiveType: mesh.points ? .point : .triangles,
-                                             primitiveCount: mesh.points ? mesh.indexCount : mesh.indexCount / 3, bytesPerIndex: 4)
+                           source(mesh.uv1, .texcoord, .float2), source(mesh.col, tinted ? .tangent : .color, mesh.half == true ? .half4 : .float4), source(mesh.tan, .tangent, .float4)].compactMap { $0 }
+            let count = mesh.points ? mesh.indexCount : mesh.indexCount / 3
+            let element = indices.map { SCNGeometryElement(buffer: $0, primitiveType: mesh.points ? .point : .triangles, primitiveCount: count, bytesPerIndex: 4) }
+                ?? SCNGeometryElement(data: nil, primitiveType: .point, primitiveCount: count, bytesPerIndex: 4)
             if mesh.points {
                 element.pointSize = 1
                 element.minimumPointScreenSpaceRadius = 1.5
@@ -119,6 +117,11 @@ nonisolated final class MeshFile: @unchecked Sendable {
                 // SceneKit draws a normal map without tangents as solid black.
                 material = material.copy() as! SCNMaterial
                 material.normal.contents = nil
+            }
+            if tinted {
+                material = material.copy() as! SCNMaterial
+                material.shaderModifiers = [.geometry: "#pragma varyings\nhalf3 tint;\n#pragma body\nout.tint = half3(_geometry.tangent.xyz);",
+                                            .surface: "_surface.diffuse.rgb *= float3(in.tint);"]
             }
             geometry.materials = [material]
             let node = SCNNode(geometry: geometry)
@@ -137,14 +140,14 @@ nonisolated final class MeshFile: @unchecked Sendable {
     }
 
     private func data(_ offset: Int, _ length: Int) -> Data {
-        let keep = buffer
-        return Data(bytesNoCopy: buffer.contents() + start + offset, count: length, deallocator: .custom { _, _ in _ = keep })
+        Data(bytesNoCopy: map + offset, count: length, deallocator: .custom { [self] _, _ in _ = self })
     }
 
     /// A Metal buffer on top of one page-aligned block of the file.
     private func block(_ offset: Int, _ length: Int) -> MTLBuffer? {
-        let page = Int(getpagesize()), keep = buffer
-        return Loader.device.makeBuffer(bytesNoCopy: buffer.contents() + start + offset, length: (length + page - 1) / page * page, options: .storageModeShared) { _, _ in _ = keep }
+        let page = Int(getpagesize()), size = (length + page - 1) / page * page
+        guard offset >= page, length > 0, offset <= self.length, size <= self.length - offset else { return nil }
+        return Loader.device.makeBuffer(bytesNoCopy: map + offset, length: size, options: .storageModeShared) { [self] _, _ in _ = self }
     }
 
     private func loadImage(_ image: Image, keepAlpha: Bool) -> CGImage? {

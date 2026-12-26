@@ -1,28 +1,33 @@
 <div align="center">
 
-<img src="Design/export/Swivy-icon-1024.png" width="160" alt="Swivy app icon: a colorful cylinder behind a magnifier">
+<img src="Design/export/Swivy-icon-1024.png" width="160" alt="Swivy 3D app icon: a colorful cylinder behind a magnifier">
 
-# Swivy
+# Swivy 3D
 
 **Like Preview, but for 3D files.**<br>
-A quick look at 3D and CAD models, also in formats that macOS doesn't open by itself.
+See that it's the right file, then open it in your 3D editor with one click.
 
 <br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Design/page/hero-dark.webp">
-  <img src="Design/page/hero-light.webp" width="100%" alt="Swivy window with a colorful planetary gear and the list of its parts">
+  <img src="Design/page/hero-light.webp" width="100%" alt="Swivy 3D window with a colorful planetary gear and the list of its parts">
 </picture>
 
 </div>
 
 ## Why I made it
 
-I work with a lot of versions of 3D models, both visual 3D and CAD. To check one file, I had to open a big 3D app and wait. macOS has Preview for pictures and PDFs, but it doesn't open many 3D formats.
+I work with a lot of versions of 3D models, both visual 3D and CAD. To find the right one, I had to open a heavy 3D app and wait, only to see that it was the wrong file. macOS has Preview for pictures and PDFs, but it doesn't open many 3D formats.
 
-So I made Swivy to solve my own problem. Open a file, turn it around, look inside, close it, open the next one.
+So I made Swivy 3D to solve my own problem:
 
-It is only a preview. It doesn't edit or convert your models. For that, one click opens the file in your 3D app.
+1. **Look.** Open a file, turn it around, look inside. Wrong version? Close it and open the next one.
+2. **Open it in your 3D editor.** When it's the right one, click **Open In**. Swivy 3D finds the 3D apps on your Mac that can open this file: Blender, Plasticity, Fusion and many more.
+
+You wait for the heavy app only once, for the right file. Swivy 3D itself is only a preview. It doesn't edit or convert your models.
+
+**About the name.** Swivy 3D is a small nod to [Swivel 3D](https://www.macintoshrepository.org/1496-swivel-3d), a 3D app for the Mac from Paracomp, from the late 1980s. This is a new app and has no connection to the old one.
 
 ## What it does
 
@@ -38,21 +43,44 @@ It is only a preview. It doesn't edit or convert your models. For that, one clic
 </table>
 
 - **Press Space in Finder** to see a model without opening it.
-- **Make it the default** and 3D files open in Swivy with a double-click. Blender and other project files stay with their own apps.
-- **Open In** sends the model to Blender, Plasticity, Fusion or another 3D app on your Mac.
+- **Make it the default** for a file type: open a file, then choose File > Always Open in Swivy 3D.
+- **Open In** opens the same file in your 3D editor.
+
+## How fast it opens
+
+Time from opening the file to the first picture:
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="Design/page/gyroid.webp" alt="A ball made of a curved lattice"><br><b>0.09 s</b><br>STL, 10 million triangles, 503 MB</td>
+<td width="33%" valign="top"><img src="Design/page/mountains.webp" alt="Colorful mountains made of points"><br><b>0.11 s</b><br>LAS, 30 million points, 780 MB</td>
+<td width="33%" valign="top"><img src="Design/page/folds.webp" alt="A ball with deep folds"><br><b>0.13 s</b><br>PLY, 8.4 million triangles, 172 MB</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="Design/page/knot.webp" alt="A knot made of rope"><br><b>0.10 s</b><br>OBJ, 5.2 million triangles, 203 MB</td>
+<td width="33%" valign="top"><img src="Design/page/dahlia.webp" alt="A flower made of small petals"><br><b>0.07 s</b><br>GLB, 5.3 million triangles, 130 MB</td>
+<td width="33%" valign="top"><img src="Design/page/gears.webp" alt="A tower of 64 gears"><br><b>1.6 s, then 0.01 s</b><br>STEP, 64 gears, 110 MB</td>
+</tr>
+</table>
+
+CAD files hold exact surfaces, so the first time takes longer. After that Swivy 3D remembers the result.
+
+<sub>Measured with `Swivy --time` on an Apple M5 Pro. The app was already running and the files were already in memory. The first file after the start takes a little longer.</sub>
 
 ## Formats
 
 | For | Files |
 |---|---|
-| **CAD** | STEP, IGES, BREP, Plasticity |
-| **3D print** | STL, 3MF |
+| **CAD** | STEP, IGES, BREP, Plasticity, FreeCAD |
+| **3D print** | STL, 3MF, AMF |
 | **3D and games** | OBJ, FBX, glTF, GLB, PLY, Collada, Alembic |
+| **Older and rare** | 3DS, VRML, X3D, Open Inventor, DXF (3D only), LightWave, OFF, MagicaVoxel, Draco, VRM |
+| **Point clouds** | LAS, PCD, XYZ, PTS, PTX, PLY, Gaussian splats (SPLAT, SPZ) |
 | **Apple** | USD, USDZ, SceneKit |
 | **Blender** | BLEND, when Blender is installed |
 | **Saved picture only** | Fusion (F3D), Cinema 4D (C4D) |
 
-The Space preview shows STEP, IGES, BREP, Plasticity, 3MF, glTF, GLB and FBX. Apple's own preview shows STL, OBJ, PLY, USD, Collada and Alembic.
+The Space preview shows all of them, except DXF, Blender, Fusion and Cinema 4D files. Apple's own preview shows STL, OBJ, PLY, USD, Collada and Alembic.
 
 ## Build it
 
@@ -65,7 +93,7 @@ cd swivy
 ./build.sh
 ```
 
-The app is then in `build/dd/Build/Products/Release/Swivy.app`. Copy it to Applications, so the Space preview works.
+The app is then in `build/dd/Build/Products/Release/Swivy 3D.app`. Copy it to Applications, so the Space preview works.
 
 <details>
 <summary>Notes for developers</summary>
@@ -77,8 +105,10 @@ The app is then in `build/dd/Build/Products/Release/Swivy.app`. Copy it to Appli
 - `Preview/` is the Space preview (a Quick Look extension). It runs the same loader as a sandboxed service, because previews may not start processes.
 - `Helper/` is `meshc`, a small C++ tool that reads files in its own process, so a damaged file can't crash the app.
 - STL, OBJ and PLY load on all cores (`Parallel.h`, `FastOBJ.cpp`). Formats that are not cached come to the app as shared memory, without a temporary file.
-- `Helper/NCollection_BaseAllocator.cpp` replaces one Open CASCADE file, so CAD files load on all cores without waiting.
+- `Helper/OpenCASCADE/` has changed copies of some Open CASCADE files, so CAD files load on all cores. Each one says what it replaces.
 - `Vendor/` holds the prebuilt libraries, with Open CASCADE 8.0.2 for CAD.
+- `Tests/make-rare.py <out folder>` writes a small, exact test file for each of the rare formats, and `Tests/stats.py` checks what the loader made of them.
+- `Tests/make-large.cpp` writes the large models from "How fast it opens" (not the gears), and `Swivy --time file...` measures them.
 - `Tests/render-all.sh <out folder> file...` draws files in every look.
 - `Swivy --render <out folder> file... --cut` draws them cut open.
 - `Swivy --gestures file` checks rotate, pan, zoom, Cut and reload.
@@ -87,4 +117,4 @@ The app is then in `build/dd/Build/Products/Release/Swivy.app`. Copy it to Appli
 
 </details>
 
-Swivy uses Open CASCADE, Draco, meshoptimizer, ufbx, cgltf, miniz and pugixml. They keep their own licenses, see [`Vendor/licenses`](Vendor/licenses).
+Swivy 3D uses Open CASCADE, Draco, meshoptimizer, ufbx, cgltf, miniz and pugixml. They keep their own licenses, see [`Vendor/licenses`](Vendor/licenses).

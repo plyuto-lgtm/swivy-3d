@@ -90,7 +90,7 @@ final class ModelView: SCNView {
         keyNode.light = key
         keyNode.eulerAngles = SCNVector3(-0.7, -0.6, 0)
         cameraNode.addChildNode(keyNode)
-        scene.lightingEnvironment.contents = Self.studio
+        scene.lightingEnvironment.contents = Self.light
         scene.lightingEnvironment.intensity = 1.0
         pointOfView = cameraNode
         antialiasingMode = .multisampling4X
@@ -121,7 +121,7 @@ final class ModelView: SCNView {
         for part in new.meshes {
             guard let g = part.node.geometry else { continue }
             // USD files keep a separate index list per source, so the channels must stay in step.
-            let keep = g.sources.indices.filter { g.sources[$0].semantic != .color }
+            let keep = g.sources.indices.filter { g.sources[$0].semantic != .color && !(part.points && g.sources[$0].semantic == .tangent) }
             let channels = g.geometrySourceChannels.flatMap { $0.count == g.sources.count ? $0 : nil }
             let bare = SCNGeometry(sources: keep.map { g.sources[$0] }, elements: g.elements, sourceChannels: channels.map { c in keep.map { c[$0] } })
             bare.boundingBox = g.boundingBox
@@ -270,7 +270,7 @@ final class ModelView: SCNView {
         for e in entries {
             guard let g = look == .original ? e.current?.original : e.current?.bare else { continue }
             // One flat color fills the cut by itself. Textures and vertex colors would show the far wall instead.
-            let mixed = look == .original && g.sources.contains { $0.semantic == .color }
+            let mixed = look == .original && !e.part.points && g.sources.contains { $0.semantic == .color }
             for m in g.materials { add(m, painted: m === clay || mixed || look == .original && !Self.isColor(m.diffuse.contents)) }
         }
         for s in sliced.values { s.material.setValue(value, forKey: "cut") }
@@ -451,8 +451,22 @@ final class ModelView: SCNView {
 
     // MARK: Light
 
+    /// The studio light with everything SceneKit derives from it. Every new view would do that work again, for 40 ms.
+    /// The result is kept in a file, so it is made only once per macOS version.
+    nonisolated(unsafe) static let light: Any = {
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "com.plyuto.swivy", directoryHint: .isDirectory)
+        let v = ProcessInfo.processInfo.operatingSystemVersion, version = "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
+        let file = folder.appending(path: "Light 1 (\(version), \(Loader.device.name))")
+        if let data = try? Data(contentsOf: file), let ready = try? SCNMaterialProperty.precomputedLightingEnvironmentContents(with: data) { return ready }
+        guard let data = try? SCNMaterialProperty.precomputedLightingEnvironmentData(forContents: studio, device: Loader.device),
+              let ready = try? SCNMaterialProperty.precomputedLightingEnvironmentContents(with: data) else { return studio }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+        return ready
+    }()
+
     /// Soft studio light: bright ceiling, two side panels, darker floor.
-    private static let studio: CGImage = {
+    nonisolated private static let studio: CGImage = {
         let w = 512, h = 256
         let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Swivy</string>
+	<string>Swivy 3D</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -50,6 +50,27 @@
 				<string>com.shapr3d.igs</string>
 				<string>com.plyuto.brep</string>
 				<string>com.plasticity.document</string>
+				<string>com.plyuto.vrm</string>
+				<string>org.freecad.fcstd</string>
+				<string>com.plyuto.3ds</string>
+				<string>com.shapr3d.3d-studio.3ds</string>
+				<string>com.plyuto.vrml</string>
+				<string>com.shapr3d.vrml.wrl</string>
+				<string>com.shapr3d.vrml.wrz</string>
+				<string>com.plyuto.x3d</string>
+				<string>com.shapr3d.x3d.x3d</string>
+				<string>com.shapr3d.x3d.x3dv</string>
+				<string>com.shapr3d.x3d.x3dz</string>
+				<string>com.plyuto.iv</string>
+				<string>com.plyuto.amf</string>
+				<string>com.plyuto.off</string>
+				<string>com.plyuto.lwo</string>
+				<string>com.plyuto.vox</string>
+				<string>com.plyuto.drc</string>
+				<string>com.plyuto.pcd</string>
+				<string>com.plyuto.las</string>
+				<string>com.plyuto.xyz</string>
+				<string>com.plyuto.splat</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>

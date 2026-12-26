@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuItemValidation, NSSharingServicePickerToolbarItemDelegate {
     private let modelView = ModelView()
@@ -137,11 +138,6 @@ final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDel
                 self.sidebar.reload()
                 self.modelView.setAccessibilityLabel("3D model, \(self.summary(model))")
                 self.updateControls()
-                // Test windows never ask.
-                if Self.saveSuffix.isEmpty, let window = self.window {
-                    try? await Task.sleep(for: .seconds(1))
-                    if !Task.isCancelled { DefaultApps.askOnce(in: window) }
-                }
             } catch {
                 guard let self, !Task.isCancelled, !(error is CancellationError) else { return }
                 progress.done = true
@@ -257,6 +253,11 @@ final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDel
             item.title = editors.first.map { "Open in \($0.name)" } ?? "Open in…"
             return !editors.isEmpty
         case #selector(openInOther): return true
+        case #selector(toggleDefault):
+            guard let type = fileType, let ext = file?.0.pathExtension.uppercased() else { return false }
+            item.title = "Always Open \(ext) Files in Swivy 3D"
+            item.state = DefaultApps.has(type) ? .on : .off
+            return true
         case #selector(toggleInspector): item.title = inspector.isCollapsed ? "Show Sidebar" : "Hide Sidebar"; return true
         case #selector(showAllLayers): return !state.hidden.isEmpty
         default: break
@@ -313,6 +314,12 @@ final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDel
         OpenWith.open(url, format: format, in: app)
         updateEditors()
     }
+    /// Double-click in Finder opens files of this type here. One type, so macOS asks one question.
+    @objc func toggleDefault(_ sender: Any?) {
+        guard let type = fileType else { return }
+        Task { await DefaultApps.set([type], !DefaultApps.has(type)) }
+    }
+    private var fileType: UTType? { file.flatMap { UTType(filenameExtension: $0.0.pathExtension) } }
     @objc func openInOther(_ sender: Any?) {
         guard let window, let (url, format) = file else { return }
         let panel = NSOpenPanel()

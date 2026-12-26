@@ -7,9 +7,10 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 FLAGS=(-fblocks -isysroot "$SDK" -arch arm64 -mmacosx-version-min=15.0 -O2 -DNDEBUG -fvisibility=hidden -w)
 INC=(-IVendor/include/opencascade -IVendor/include/draco)
 pids=()
-for f in Helper/*.cpp Vendor/src/pugixml/pugixml.cpp Vendor/src/meshopt/*.cpp Vendor/src/ufbx.c Vendor/src/miniz/miniz.c Vendor/src/miniz/miniz_tinfl.c Vendor/src/miniz/miniz_tdef.c Vendor/src/miniz/miniz_zip.c; do
+HEADER=(Helper/**/*.h*(om[1]))  # the newest one
+for f in Helper/*.cpp Helper/OpenCASCADE/*.cpp Vendor/src/pugixml/pugixml.cpp Vendor/src/meshopt/*.cpp Vendor/src/ufbx.c Vendor/src/miniz/miniz.c Vendor/src/miniz/miniz_tinfl.c Vendor/src/miniz/miniz_tdef.c Vendor/src/miniz/miniz_zip.c; do
   o="$OUT/${f:t:r}.o"
-  [[ "$o" -nt "$f" && "$o" -nt Helper/Model.h && "$o" -nt Helper/Parallel.h && "$o" -nt Helper/FastOBJ.h ]] && continue
+  [[ "$o" -nt "$f" && "$o" -nt "$HEADER" ]] && continue
   std=(-std=c++20); [[ $f == *.c ]] && std=()
   xcrun clang $std $FLAGS $INC -c "$f" -o "$o" & pids+=($!)
 done

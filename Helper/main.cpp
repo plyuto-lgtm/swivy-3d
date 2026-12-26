@@ -33,42 +33,53 @@ std::string quote(const std::string &s) {
 std::string num(double v) { if (!std::isfinite(v)) v = 0; char b[32]; snprintf(b, sizeof b, "%.9g", v); return b; }
 template <class T> std::string list(const T &v) { std::string s = "["; for (auto x : v) { if (s.size() > 1) s += ","; s += num(double(x)); } return s + "]"; }
 
+/// Layout: "MESHC003", then the place of the JSON, its length and the size of everything, then the blocks, then the JSON.
 struct Writer {
-  int fd;  // a file, or shared memory
-  struct Block { size_t at; std::function<void(char *)> fill; };
+  int fd;
+  bool file;  // or shared memory, where most blocks already are
+  struct Block { size_t at, size; const void *data; std::function<void(char *)> fill; };
   std::vector<Block> blocks;
-  size_t at = 0;
   // Every block starts on its own memory page, so Metal can use it in place.
   static constexpr size_t kPage = 16384;
+  size_t end = kPage;
   static size_t round(size_t n) { return (n + kPage - 1) & ~(kPage - 1); }
+  /// A block that is ready.
+  size_t add(const void *data, size_t n) {
+    if (const size_t at = memory::place(data)) return at;
+    if (file) { blocks.push_back({end, n, data, nullptr}); end += round(n); return blocks.back().at; }
+    return add(n, [data, n](char *to) { par(n, 1 << 18, [&](size_t, size_t b, size_t e) { memcpy(to + b, static_cast<const char *>(data) + b, e - b); }); });
+  }
+  /// A block that `fill` writes.
   size_t add(size_t n, std::function<void(char *)> fill) {
-    size_t o = at;
-    blocks.push_back({o, std::move(fill)});
-    at += round(n);
-    return o;
+    if (file) { blocks.push_back({end, n, nullptr, std::move(fill)}); end += round(n); return blocks.back().at; }
+    memory::Result here;
+    char *p = static_cast<char *>(memory::take(std::max<size_t>(n, 1)));
+    const size_t at = memory::place(p);
+    if (!at) throw std::bad_alloc();
+    fill(p);
+    return at;
+  }
+  void put(size_t at, const void *data, size_t n) {
+    // A real write reports a full disk. A mapped file would not.
+    for (size_t done = 0; done < n;) {
+      const ssize_t k = pwrite(fd, static_cast<const char *>(data) + done, std::min<size_t>(n - done, 1 << 30), off_t(at + done));
+      if (k < 0 && errno == EINTR) continue;
+      if (k <= 0) throw std::runtime_error("There is not enough free disk space to show this file.");
+      done += size_t(k);
+    }
   }
   void finish(const std::string &json) {
-    // Layout: "MESHC002", u64 data start, JSON, padding, blocks.
-    const uint64_t start = round(16 + json.size());
-    const size_t size = start + at;
-    struct stat st;
-    const bool file = fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
-    // Shared memory gets its size only once.
-    if (!file && ftruncate(fd, off_t(size)) != 0) throw std::bad_alloc();
-    void *map = mmap(nullptr, size, PROT_READ | PROT_WRITE, file ? MAP_ANON | MAP_PRIVATE : MAP_SHARED, file ? -1 : fd, 0);
-    if (map == MAP_FAILED) throw std::bad_alloc();
-    char *p = static_cast<char *>(map);
-    memcpy(p, "MESHC002", 8);
-    memcpy(p + 8, &start, 8);
-    memcpy(p + 16, json.data(), json.size());
-    for (Block &b : blocks) b.fill(p + start + b.at);
-    // A real write reports a full disk. A mapped file would not.
-    for (size_t done = 0; file && done < size;) {
-      const ssize_t n = ::write(fd, p + done, std::min<size_t>(size - done, 1 << 30));
-      if (n < 0 && errno == EINTR) continue;
-      if (n <= 0) throw std::runtime_error("There is not enough free disk space to show this file.");
-      done += size_t(n);
+    if (!file) add(json.size(), [&](char *to) { memcpy(to, json.data(), json.size()); end = size_t(to - memory::start()); });
+    uint64_t head[4] = {0, end, json.size(), end + json.size()};
+    memcpy(head, "MESHC003", 8);
+    if (!file) { memcpy(memory::start(), head, sizeof head); return; }
+    for (Block &b : blocks) {
+      Array<char> room;
+      if (!b.data) { room.resize(b.size); b.fill(room.data()); }
+      put(b.at, b.data ? b.data : room.data(), b.size);
     }
+    put(end, json.data(), json.size());
+    put(0, head, sizeof head);
   }
 };
 
@@ -79,7 +90,7 @@ std::string tex(const char *name, const TexRef &t) {
 }
 
 void write(Model &m, int out) {
-  Writer w{out, {}, 0};
+  Writer w{out, memory::start() == nullptr, {}};
   const Vec3 far{INFINITY, INFINITY, INFINITY}, near{-INFINITY, -INFINITY, -INFINITY};
   Vec3 lo{INFINITY, INFINITY, INFINITY}, hi{-INFINITY, -INFINITY, -INFINITY};
   size_t tris = 0, points = 0;
@@ -88,7 +99,7 @@ void write(Model &m, int out) {
   for (size_t i = 0; i < m.images.size(); i++) {
     const Image &im = m.images[i];
     s += i ? "," : "";
-    s += "{\"path\":" + quote(im.path) + ",\"offset\":" + std::to_string(im.data.empty() ? 0 : w.add(im.data.size(), [&im](char *to) { memcpy(to, im.data.data(), im.data.size()); })) + ",\"length\":" + std::to_string(im.data.size()) + "}";
+    s += "{\"path\":" + quote(im.path) + ",\"offset\":" + std::to_string(im.data.empty() ? 0 : w.add(im.data.data(), im.data.size())) + ",\"length\":" + std::to_string(im.data.size()) + "}";
   }
   s += "],\"materials\":[";
   for (size_t i = 0; i < m.materials.size(); i++) {
@@ -104,7 +115,11 @@ void write(Model &m, int out) {
   s += "],\"meshes\":[";
   for (size_t i = 0; i < m.meshes.size(); i++) {
     Mesh &x = m.meshes[i];
-    (x.points ? points : tris) += x.points ? x.pos.size() : x.idx.size() / 3;
+    const Packed &ready = x.packed;
+    const size_t vertexCount = ready.count ? ready.count : x.pos.size(), indexCount = x.idx.empty() && x.points ? vertexCount : x.idx.size();
+    (x.points ? points : tris) += x.points ? vertexCount : indexCount / 3;
+    const char *P = ready.count ? ready.bytes.data() : reinterpret_cast<const char *>(x.pos.data());
+    const size_t step = ready.count ? ready.stride : sizeof(Vec3);
     Vec3 a{INFINITY, INFINITY, INFINITY}, b{-INFINITY, -INFINITY, -INFINITY};
     // Only vertices that are drawn count. Every run keeps its own box, so the app never has to look at the triangles.
     std::string boxes;
@@ -114,7 +129,8 @@ void write(Model &m, int out) {
       par(count, kChunk, [&](size_t c, size_t b, size_t e) {
         Vec3 lo = far, hi = near;
         for (size_t j = from + b; j < from + e; j++) {
-          Vec3 p = x.pos[x.idx[j]];
+          Vec3 p;
+          memcpy(&p, P + x.idx[j] * step, sizeof p);
           if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
           lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
           hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
@@ -131,40 +147,46 @@ void write(Model &m, int out) {
       if (!(lo.x <= hi.x)) lo = hi = {0, 0, 0};
       for (float v : {lo.x, lo.y, lo.z, hi.x, hi.y, hi.z}) boxes += (boxes.empty() ? "" : ",") + num(v);
     };
-    if (x.runs.empty()) grow(0, uint32_t(x.idx.size()));
+    if (x.runs.empty() && ready.count) { a = ready.lo; b = ready.hi; boxes = "0,0,0,0,0,0"; }
+    else if (x.runs.empty()) grow(0, uint32_t(x.idx.size()));
     for (const Run &r : x.runs) grow(r.start, r.count);
     lo = {std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z)};
     hi = {std::max(hi.x, b.x), std::max(hi.y, b.y), std::max(hi.z, b.z)};
     // One interleaved block: position, normal, UVs, color.
     size_t stride = 3 + (x.nrm.empty() ? 0 : 3) + (x.uv[0].empty() ? 0 : 2) + (x.uv[1].empty() ? 0 : 2) + (x.col.empty() ? 0 : 4) + (x.tan.empty() ? 0 : 4);
-    struct Source { const float *data; size_t n, at; };
-    std::vector<Source> sources;
-    size_t at = 0;
+    size_t vertices;
     std::string layout;
-    auto put = [&](const char *name, const auto &from) {
-      if (from.empty()) return;
-      const size_t n = sizeof from[0] / 4;
-      sources.push_back({reinterpret_cast<const float *>(from.data()), n, at});
-      if (at) layout += std::string(",\"") + name + "\":" + std::to_string(at * 4);
-      at += n;
-    };
-    put("pos", x.pos); put("nrm", x.nrm); put("uv0", x.uv[0]); put("uv1", x.uv[1]); put("col", x.col); put("tan", x.tan);
-    const size_t vertexCount = x.pos.size(), vertices = w.add(vertexCount * stride * 4, [&x, sources, stride](char *to) {
-      par(x.pos.size(), 1 << 16, [&](size_t, size_t b, size_t e) {
-        for (const Source &q : sources) {
-          float *out = reinterpret_cast<float *>(to) + b * stride + q.at;
-          for (size_t k = b; k < e; k++, out += stride) memcpy(out, q.data + k * q.n, q.n * 4);
-        }
+    if (ready.count) {
+      stride = ready.stride / 4;
+      for (auto [name, at] : {std::pair{"nrm", ready.nrm}, {"uv0", ready.uv[0]}, {"uv1", ready.uv[1]}, {"col", ready.col}}) if (at) layout += std::string(",\"") + name + "\":" + std::to_string(at);
+      if (ready.half) layout += ",\"half\":true";
+      vertices = w.add(ready.bytes.data(), ready.count * ready.stride);
+    } else {
+      struct Source { const float *data; size_t n, at; };
+      std::vector<Source> sources;
+      size_t at = 0;
+      auto put = [&](const char *name, const auto &from) {
+        if (from.empty()) return;
+        const size_t n = sizeof from[0] / 4;
+        sources.push_back({reinterpret_cast<const float *>(from.data()), n, at});
+        if (at) layout += std::string(",\"") + name + "\":" + std::to_string(at * 4);
+        at += n;
+      };
+      put("pos", x.pos); put("nrm", x.nrm); put("uv0", x.uv[0]); put("uv1", x.uv[1]); put("col", x.col); put("tan", x.tan);
+      vertices = w.add(vertexCount * stride * 4, [&x, sources, stride](char *to) {
+        par(x.pos.size(), 1 << 16, [&](size_t, size_t b, size_t e) {
+          for (const Source &q : sources) {
+            float *out = reinterpret_cast<float *>(to) + b * stride + q.at;
+            for (size_t k = b; k < e; k++, out += stride) memcpy(out, q.data + k * q.n, q.n * 4);
+          }
+        });
+        x.pos = {}; x.nrm = {}; x.uv[0] = {}; x.uv[1] = {}; x.col = {}; x.tan = {};
       });
-      x.pos = {}; x.nrm = {}; x.uv[0] = {}; x.uv[1] = {}; x.col = {}; x.tan = {};
-    });
-    const size_t indices = w.add(x.idx.size() * 4, [&x](char *to) {
-      par(x.idx.size(), 1 << 16, [&](size_t, size_t b, size_t e) { memcpy(to + b * 4, &x.idx[b], (e - b) * 4); });
-      x.idx = {};
-    });
+    }
+    const size_t indices = x.idx.empty() ? 0 : w.add(x.idx.data(), x.idx.size() * 4);
     s += i ? "," : "";
     s += "{\"material\":" + num(x.material) + ",\"points\":" + (x.points ? "true" : "false") + ",\"vertexCount\":" + std::to_string(vertexCount) +
-         ",\"indexCount\":" + std::to_string(x.idx.size()) + ",\"stride\":" + std::to_string(stride * 4) + ",\"vertices\":" + std::to_string(vertices) +
+         ",\"indexCount\":" + std::to_string(indexCount) + ",\"stride\":" + std::to_string(stride * 4) + ",\"vertices\":" + std::to_string(vertices) +
          ",\"idx\":" + std::to_string(indices) + layout;
     s += ",\"min\":" + list(std::array<float, 3>{a.x, a.y, a.z}) + ",\"max\":" + list(std::array<float, 3>{b.x, b.y, b.z}) + ",\"runs\":[";
     for (size_t k = 0; k < x.runs.size(); k++)
@@ -203,13 +225,19 @@ void guard(void (*tooLarge)()) {
 // Returns the reason when the file can't be shown.
 std::string convert(const std::string &kind, const std::string &in, int out) {
   try {
-    Model m = kind == "stl" ? loadSTL(in) : kind == "ply" ? loadPLY(in) : kind == "3mf" ? load3MF(in) : kind == "gltf" ? loadGLTF(in) : kind == "plasticity" ? loadPlasticity(in)
-            : (kind == "fbx" || kind == "obj") ? loadFBX(in, kind == "obj") : loadCAD(in, kind);
-    if (kind != "step" && kind != "iges" && kind != "brep") {
+    static const std::map<std::string, Model (*)(const std::string &)> loaders{
+        {"stl", loadSTL}, {"ply", loadPLY}, {"3mf", load3MF}, {"gltf", loadGLTF}, {"plasticity", loadPlasticity}, {"3ds", load3DS},
+        {"off", loadOFF}, {"amf", loadAMF}, {"lwo", loadLWO}, {"vox", loadVOX}, {"drc", loadDraco}, {"wrl", loadScene}, {"x3d", loadScene}, {"iv", loadScene},
+        {"dxf", loadDXF}, {"pcd", loadPCD}, {"las", loadLAS}, {"xyz", loadXYZ}, {"splat", loadSplat}};
+    const auto loader = loaders.find(kind);
+    const bool cad = kind == "step" || kind == "iges" || kind == "brep" || kind == "fcstd";
+    if (!cad && loader == loaders.end() && kind != "fbx" && kind != "obj") throw std::runtime_error("This format can’t be shown.");
+    Model m = cad ? loadCAD(in, kind) : loader != loaders.end() ? loader->second(in) : loadFBX(in, kind == "obj");
+    if (!cad) {
       mergeByMaterial(m);
       progress(0.85);
       // Printed and scanned models have no normals. glTF asks for flat ones.
-      for (Mesh &x : m.meshes) if (x.nrm.empty()) makeNormals(x, kind == "gltf" ? 1 : kind == "ply" ? 60 : 30);
+      for (Mesh &x : m.meshes) if (x.nrm.empty() && !x.packed.count) makeNormals(x, kind == "gltf" ? 1 : kind == "ply" ? 60 : 30, m.materials[size_t(x.material)].normalTex.image < 0);
       for (Mesh &x : m.meshes) { const TexRef &n = m.materials[size_t(x.material)].normalTex; if (n.image >= 0) makeTangents(x, n.uvSet); }
     }
     if (m.meshes.empty()) throw std::runtime_error("This file has no 3D geometry to show.");
@@ -217,6 +245,7 @@ std::string convert(const std::string &kind, const std::string &in, int out) {
     progress(0.95);
     write(m, out);
     progress(1);
+    memory::clear();
     return "";
   } catch (const std::bad_alloc &) {
     return "This model is too large to show.";
@@ -321,8 +350,10 @@ int main(int argc, char **argv) {
     ::write(1, text, sizeof text - 1);
   });
   const int out = strcmp(argv[3], "-") ? open(argv[3], O_RDWR | O_CREAT | O_TRUNC, 0644) : 0;
+  if (out == 0 && !memory::share(out)) { printf("error This model is too large for this Mac.\n"); fflush(stdout); _exit(1); }
   const std::string error = out >= 0 ? convert(argv[1], argv[2], out) : "The preview file can’t be written.";
-  if (!error.empty()) printf("error %s\n", error.c_str());
+  // The app goes on at "done". Taking everything apart needs another 10 to 20 ms.
+  if (error.empty()) printf("done\n"); else printf("error %s\n", error.c_str());
   fflush(stdout);
   _exit(error.empty() ? 0 : 1);  // skip slow teardown of large CAD documents
 }

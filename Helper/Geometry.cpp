@@ -4,20 +4,100 @@
 #include <numeric>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <unistd.h>
 
+namespace memory {
+namespace {
+constexpr size_t kBig = 1 << 20, kPage = 16384;
+std::mutex lock;
+std::map<const void *, size_t> rooms;       // the real size of every big block
+std::multimap<size_t, void *> waiting;      // big blocks nobody uses now
+char *shared = nullptr;
+size_t room = 0;
+std::atomic<size_t> filled{0};
+thread_local int depth = 0;
+size_t round(size_t n) { return (n + kPage - 1) & ~(kPage - 1); }
+
+void *fresh(size_t bytes) {
+  if (shared && depth) {
+    const size_t at = filled.fetch_add(round(bytes));
+    if (at + round(bytes) <= room) return shared + at;
+    filled -= round(bytes);
+  }
+  if (bytes < kBig) { if (void *p = malloc(std::max<size_t>(bytes, 1))) return p; throw std::bad_alloc(); }
+  std::lock_guard hold(lock);
+  if (const auto i = waiting.lower_bound(bytes); !depth && i != waiting.end()) { void *p = i->second; waiting.erase(i); return p; }
+  void *p = mmap(nullptr, round(bytes), PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+  if (p == MAP_FAILED) throw std::bad_alloc();
+  rooms[p] = round(bytes);
+  return p;
+}
+}  // namespace
+
+Result::Result() { depth++; }
+Result::~Result() { depth--; }
+void *take(size_t bytes) { return fresh(bytes); }
+void give(void *p, size_t bytes) {
+  if (!p || place(p)) return;
+  if (bytes < kBig) return free(p);
+  std::lock_guard hold(lock);
+  waiting.emplace(rooms[p], p);
+}
+void Ahead::go(void *p, size_t bytes) {
+  if (thread.joinable()) thread.join();
+  if (bytes < 32 << 20) return;
+  thread = std::thread([=, this] { for (size_t i = 0; i < bytes && !stop; i += kPage) std::atomic_ref(static_cast<char *>(p)[i]).fetch_or(0, std::memory_order_relaxed); });
+}
+void clear() {
+  std::lock_guard hold(lock);
+  for (auto [size, p] : waiting) { munmap(p, size); rooms.erase(p); }
+  waiting.clear();
+}
+bool share(int fd) {
+  uint64_t ram = 0;
+  size_t n = sizeof ram;
+  sysctlbyname("hw.memsize", &ram, &n, nullptr, 0);
+  // Only what is written costs memory. The size can be set one time, so it is the largest one that makes sense.
+  if (!ram || ftruncate(fd, off_t(ram)) != 0) return false;
+  void *p = mmap(nullptr, ram, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  if (p == MAP_FAILED) return false;
+  shared = static_cast<char *>(p);
+  room = ram;
+  filled = kPage;  // the first page is for the header
+  return true;
+}
+void trim(void *p, size_t from, size_t to) {
+  const size_t at = place(p);
+  size_t end = at + round(from);
+  if (at) filled.compare_exchange_strong(end, at + round(to));
+}
+size_t place(const void *p) { const char *c = static_cast<const char *>(p); return shared && c >= shared && c < shared + room ? size_t(c - shared) : 0; }
+char *start() { return shared; }
+size_t used() { return filled; }
+}  // namespace memory
+
 Mapped::Mapped(const std::string &path) {
-  int fd = open(path.c_str(), O_RDONLY);
+  fd = open(path.c_str(), O_RDONLY);
   if (fd < 0) throw std::runtime_error("The file can’t be read.");
   struct stat st;
   if (fstat(fd, &st) != 0 || st.st_size == 0) { close(fd); throw std::runtime_error("The file is empty."); }
   size = size_t(st.st_size);
   void *p = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
-  close(fd);
+  if (p == MAP_FAILED) close(fd);
   if (p == MAP_FAILED) throw std::runtime_error("The file can’t be read.");
   data = static_cast<const uint8_t *>(p);
 }
-Mapped::~Mapped() { if (data) munmap(const_cast<uint8_t *>(data), size); }
+Mapped::~Mapped() { if (data) { munmap(const_cast<uint8_t *>(data), size); close(fd); } }
+
+void Mapped::copy(size_t at, size_t bytes, void *to) const {
+  for (size_t done = 0; done < bytes;) {
+    const ssize_t n = pread(fd, static_cast<char *>(to) + done, bytes - done, off_t(at + done));
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) throw std::runtime_error("The file can’t be read.");
+    done += size_t(n);
+  }
+}
 
 void (*onProgress)(double) = [](double f) {
   printf("progress %.3f\n", f);
@@ -79,6 +159,7 @@ void mergeByMaterial(Model &m) {
   std::vector<Mesh> out;
   Mat4 identity;
   for (Mesh &s : m.meshes) {
+    if (s.packed.count) { out.push_back(std::move(s)); continue; }
     if (s.pos.empty()) continue;
     if (s.runs.empty() && s.layer >= 0) s.runs = {{s.layer, 0, uint32_t(s.idx.size())}};
     Key k{s.material, s.points, s.nrm.empty(), s.uv[0].empty(), s.uv[1].empty(), s.col.empty()};
@@ -136,81 +217,350 @@ void tidyLayers(Model &m) {
 
 // Smooth normals that keep hard corners: faces are averaged only when they
 // meet at less than the crease angle.
-void makeNormals(Mesh &m, float creaseDegrees) {
-  if (m.points || m.idx.empty()) return;
-  constexpr size_t kChunk = 1 << 14, kWide = 1 << 16;
-  constexpr uint32_t kNone = UINT32_MAX;
-  const size_t corners = m.idx.size() / 3 * 3, n = m.pos.size();
-  const Vec3 *P = m.pos.data();
-  const uint32_t *I = m.idx.data();
-  // Welds identical positions: one id per vertex.
-  Array<uint32_t> id(n);
-  auto clean = [=](size_t i) { return Vec3{P[i].x + 0.0f, P[i].y + 0.0f, P[i].z + 0.0f}; };  // -0 becomes 0
-  const size_t unique = share(n, [=](size_t i) { Vec3 p = clean(i); return mix(0, &p, 12); },
-                              [=](size_t a, size_t b) { Vec3 p = clean(a), q = clean(b); return !memcmp(&p, &q, 12); }, id.data());
-  Array<Vec3> fn(corners / 3);  // length = 2 * area
-  par(corners / 3, kWide, [&](size_t, size_t b, size_t e) {
-    for (size_t t = b; t < e; t++) fn[t] = cross(P[I[t * 3 + 1]] - P[I[t * 3]], P[I[t * 3 + 2]] - P[I[t * 3]]);
-  });
-  // The corners around every position. start[v] is where the list of v begins.
-  std::vector<uint32_t> start(unique + 2);
-  Array<uint32_t> list(corners);
+struct Smooth {
+  const Vec3 *F;  // of every triangle, length = 2 * area
+  float limit, half;
+  std::vector<Vec3> face = std::vector<Vec3>(16), unit = std::vector<Vec3>(16);
+  /// The corners L at one point. Calls use(corner, normal) for each of them, or all(normal) when they share one.
+  template <class U, class A> void run(uint32_t *L, size_t k, const U &use, const A &all) {
+    if (k < 24) for (size_t i = 1; i < k; i++) { const uint32_t x = L[i]; size_t j = i; for (; j && L[j - 1] > x; j--) L[j] = L[j - 1]; L[j] = x; }
+    else std::sort(L, L + k);
+    if (k > face.size()) { face.resize(k); unit.resize(k); }
+    Vec3 *f = face.data(), *u = unit.data(), total;
+    for (size_t a = 0; a < k; a++) { f[a] = F[L[a] / 3]; if (!std::isfinite(dot(f[a], f[a]))) f[a] = {}; u[a] = normalize(f[a]); total = a ? total + f[a] : f[a]; }
+    total = normalize(total);
+    if (k <= 512) {
+      // Faces close to the average are close to each other.
+      bool near = true;
+      for (size_t a = 0; a < k; a++) near &= dot(u[a], total) > half;
+      if (near) return all(total);
+    }
+    for (size_t a = 0; a < k; a++) {
+      Vec3 sum = f[a];
+      if (k <= 512) for (size_t q = 0; q < k; q++) if (q != a && dot(u[a], u[q]) > limit) sum = sum + f[q];
+      use(L[a], normalize(sum));
+    }
+  }
+};
+
+namespace {
+constexpr uint32_t kNone = UINT32_MAX;
+constexpr size_t kChunk = 1 << 14, kWide = 1 << 16;
+Smooth smooth(const Vec3 *faces, float degrees) {
+  const float turn = degrees * float(M_PI) / 180;
+  return {faces, std::cos(turn), std::cos(turn / 2) + 1e-6f};
+}
+
+/// The corners around every point. start[v] is where the list of v begins.
+template <class P> void around(const P &point, size_t corners, size_t points, std::vector<uint32_t> &start, Array<uint32_t> &list) {
+  start.assign(points + 2, 0);
+  list.resize(corners);
   auto take = [&](size_t v) { return std::atomic_ref(start[v]).fetch_add(1, std::memory_order_relaxed); };
-  par(corners, kWide, [&](size_t, size_t b, size_t e) { for (size_t c = b; c < e; c++) take(id[I[c]] + 2); });
-  for (size_t v = 1; v < unique + 2; v++) start[v] += start[v - 1];
-  par(corners, kWide, [&](size_t, size_t b, size_t e) { for (size_t c = b; c < e; c++) list[take(id[I[c]] + 1)] = uint32_t(c); });
+  par(corners, kWide, [&](size_t, size_t b, size_t e) { for (size_t c = b; c < e; c++) take(point(c) + 2); });
+  for (size_t v = 1; v < points + 2; v++) start[v] += start[v - 1];
+  par(corners, kWide, [&](size_t, size_t b, size_t e) { for (size_t c = b; c < e; c++) list[take(point(c) + 1)] = uint32_t(c); });
+}
+
+/// Room for vertices with normals: one for every point, and more for the corners that need their own.
+constexpr size_t kPacked = 24;
+float *room(Mesh &m, size_t points, size_t corners) {
+  memory::Result here;
+  m.packed.bytes.resize((points + corners) * kPacked);
+  return reinterpret_cast<float *>(m.packed.bytes.data());
+}
+inline Vec3 &at(float *data, size_t v, size_t k) { return reinterpret_cast<Vec3 *>(data)[v * 2 + k]; }
+
+/// Normals for triangles whose corners are numbers of different points, which already are in `data`.
+void finish(Mesh &m, size_t points, float degrees, Array<Vec3> faces = {}, Array<uint32_t> list = {}) {
+  float *data = reinterpret_cast<float *>(m.packed.bytes.data());
+  const size_t corners = m.idx.size() / 3 * 3;
+  uint32_t *I = m.idx.data();
+  faces.resize(corners / 3);
+  par(corners / 3, kWide, [&](size_t, size_t b, size_t e) {
+    for (size_t t = b; t < e; t++) { const Vec3 p = at(data, I[t * 3], 0); faces[t] = cross(at(data, I[t * 3 + 1], 0) - p, at(data, I[t * 3 + 2], 0) - p); }
+  });
+  std::vector<uint32_t> start;
+  around([I](size_t c) { return I[c]; }, corners, points, start, list);
+  // The first normal of a point goes next to it. Points on an edge need more vertices, which follow at the end.
+  struct More { uint32_t point; Vec3 nrm; };
+  struct Part { std::vector<More> more; std::vector<std::pair<uint32_t, uint32_t>> corners; Vec3 lo{INFINITY, INFINITY, INFINITY}, hi{-INFINITY, -INFINITY, -INFINITY}; };
+  const size_t chunks = (points + kChunk - 1) / kChunk;
+  std::vector<Part> parts(chunks);
+  par(points, kChunk, [&](size_t c, size_t b, size_t e) {
+    Part &out = parts[c];
+    Smooth s = smooth(faces.data(), degrees);
+    Vec3 lo = out.lo, hi = out.hi;
+    for (size_t v = b; v < e; v++) {
+      const size_t from = start[v], k = start[v + 1] - from;
+      Vec3 &first = at(data, v, 1);
+      if (!k) { first = {}; continue; }
+      if (const Vec3 p = at(data, v, 0); std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)) {
+        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+        hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+      }
+      const size_t old = out.more.size();
+      bool any = false;
+      s.run(&list[from], k, [&](uint32_t corner, Vec3 n) {
+        if (!any) { first = n; any = true; return; }
+        if (dot(first - n, first - n) <= 1e-6f) return;
+        size_t w = old;
+        while (w < out.more.size() && dot(out.more[w].nrm - n, out.more[w].nrm - n) > 1e-6f) w++;
+        if (w == out.more.size()) out.more.push_back({uint32_t(v), n});
+        out.corners.push_back({corner, uint32_t(w)});
+      }, [&](Vec3 n) { first = n; });
+    }
+    out.lo = lo; out.hi = hi;
+  });
+  std::vector<size_t> base(chunks + 1, points);
+  for (size_t c = 0; c < chunks; c++) base[c + 1] = base[c] + parts[c].more.size();
+  if (base[chunks] > UINT32_MAX - 1) throw std::runtime_error("This model is too large to show.");
+  par(chunks, 1, [&](size_t c, size_t, size_t) {
+    for (size_t i = 0; i < parts[c].more.size(); i++) { const More &x = parts[c].more[i]; at(data, base[c] + i, 0) = at(data, x.point, 0); at(data, base[c] + i, 1) = x.nrm; }
+    for (auto [corner, i] : parts[c].corners) I[corner] = uint32_t(base[c] + i);
+  });
+  m.packed.count = base[chunks];
+  m.packed.stride = kPacked;
+  m.packed.nrm = 12;
+  for (const Part &p : parts) {
+    m.packed.lo = {std::min(m.packed.lo.x, p.lo.x), std::min(m.packed.lo.y, p.lo.y), std::min(m.packed.lo.z, p.lo.z)};
+    m.packed.hi = {std::max(m.packed.hi.x, p.hi.x), std::max(m.packed.hi.y, p.hi.y), std::max(m.packed.hi.z, p.hi.z)};
+  }
+  memory::trim(data, m.packed.bytes.capacity(), base[chunks] * kPacked);
+  m.packed.bytes.resize(base[chunks] * kPacked);
+}
+
+// -0 becomes 0, so equal points have equal bits.
+inline Vec3 clean(Vec3 p) { return {p.x + 0.0f, p.y + 0.0f, p.z + 0.0f}; }
+inline bool same(const Vec3 &a, const Vec3 &b) { return !memcmp(&a, &b, 12); }
+inline uint64_t hash(const Vec3 &p) {
+  uint32_t w[3];
+  memcpy(w, &p, 12);
+  uint64_t h = (uint64_t(w[0]) << 32 | w[1]) * 0x9E3779B97F4A7C15ull;
+  h = (h ^ h >> 32 ^ w[2]) * 0xD6E8FEB86659FD93ull;
+  return h ^ h >> 32;
+}
+}  // namespace
+
+// Neighbors in a file share most of their points. So every piece first joins its own points in a small table that
+// fits into the cache of the core, and only the rest meets in the big one.
+void weld(Mesh &m, size_t triangles, size_t stride, float creaseDegrees, const std::function<const char *(size_t, size_t, std::vector<char> &)> &read) {
+  constexpr size_t kPiece = 1 << 13, kCorners = kPiece * 3, kSlots = 1 << 16, kAhead = 16;
+  const size_t pieces = (triangles + kPiece - 1) / kPiece;
+  { memory::Result here; m.idx.resize(triangles * 3); }
+  uint32_t *I = m.idx.data();
+  // Needed later.
+  Array<Vec3> faces(triangles);
+  Array<uint32_t> list(triangles * 3);
+  float *data = room(m, triangles * 3, triangles * 3);
+  memory::Ahead ahead, more, most;
+  most.go(data, triangles * 12);  // closed shapes have half as many points as triangles
+  ahead.go(faces.data(), triangles * 12);
+  more.go(list.data(), triangles * 12);
+  // Every piece has room for the worst case. Only what it writes costs memory.
+  Array<Vec3> own(pieces * kCorners);
+  std::vector<uint32_t> count(pieces);
+  std::atomic<bool> broken{false};
+  Steps steps(0, 0.5, std::max<size_t>(pieces, 1));
+  std::mutex failed;
+  std::exception_ptr error;
+  par(triangles, kPiece, [&](size_t c, size_t b, size_t e) {
+    static thread_local std::vector<char> bytes;
+    static thread_local std::vector<uint16_t> table;
+    table.assign(kSlots, 0);
+    const char *p;
+    try { p = read(b, e - b, bytes); } catch (...) { std::lock_guard g(failed); error = std::current_exception(); return; }
+    Vec3 *mine = &own[c * kCorners];
+    uint16_t *T = table.data();
+    uint32_t n = 0, *out = I + b * 3;
+    for (size_t t = b; t < e; t++, p += stride, out += 3) {
+      Vec3 v[3];
+      memcpy(static_cast<void *>(v), p, 36);
+      float bad = 0;  // stays 0 for normal numbers, and becomes NaN for the others
+      for (Vec3 &x : v) { x = clean(x); bad += (x.x - x.x) + (x.y - x.y) + (x.z - x.z); }
+      // Triangles with broken numbers are dropped, so they can't ruin the size and camera.
+      if (!(bad == 0)) { broken = true; out[0] = kNone; continue; }
+      for (size_t k = 0; k < 3; k++) {
+        size_t s = hash(v[k]) & (kSlots - 1);
+        while (T[s] && !same(mine[T[s] - 1], v[k])) s = (s + 1) & (kSlots - 1);
+        if (!T[s]) { mine[n] = v[k]; T[s] = uint16_t(++n); }
+        out[k] = uint32_t(T[s] - 1);
+      }
+    }
+    count[c] = n;
+    steps.next();
+  });
+  if (error) std::rethrow_exception(error);
+  size_t all = 0;
+  for (uint32_t n : count) all += n;
+  size_t cap = 16;
+  while (cap < all + all / 4) cap <<= 1;
+  std::unique_ptr<uint32_t, void (*)(void *)> big(static_cast<uint32_t *>(calloc(cap, 4)), free);  // 0 is empty, else point + 1
+  if (!big) throw std::bad_alloc();
+  uint32_t *T = big.get();
+  const size_t mask = cap - 1;
+  const Vec3 *P = own.data();
+  // Every place ends up with the first point of its kind, so the order of the threads never matters.
+  par(pieces, 1, [&](size_t c, size_t, size_t) {
+    size_t s[kAhead];
+    for (size_t i = 0; i < count[c]; i += kAhead) {
+      const size_t n = std::min<size_t>(kAhead, count[c] - i), first = c * kCorners + i;
+      for (size_t k = 0; k < n; k++) { s[k] = hash(P[first + k]) & mask; __builtin_prefetch(T + s[k], 1); }
+      for (size_t k = 0; k < n; k++) {
+        const uint32_t me = uint32_t(first + k + 1);
+        for (size_t at = s[k];; at = (at + 1) & mask) {
+          std::atomic_ref<uint32_t> slot(T[at]);
+          uint32_t v = slot.load(std::memory_order_relaxed);
+          if (!v && slot.compare_exchange_strong(v, me, std::memory_order_relaxed)) break;
+          if (!same(P[v - 1], P[me - 1])) continue;
+          while (me < v && !slot.compare_exchange_weak(v, me, std::memory_order_relaxed)) {}
+          break;
+        }
+      }
+    }
+  });
+  Array<uint32_t> number(pieces * kCorners);  // first the equal point, then its number
+  std::vector<uint32_t> base(pieces + 1);
+  par(pieces, 1, [&](size_t c, size_t, size_t) {
+    size_t s[kAhead];
+    uint32_t firsts = 0;
+    for (size_t i = 0; i < count[c]; i += kAhead) {
+      const size_t n = std::min<size_t>(kAhead, count[c] - i), first = c * kCorners + i;
+      for (size_t k = 0; k < n; k++) { s[k] = hash(P[first + k]) & mask; __builtin_prefetch(T + s[k]); }
+      for (size_t k = 0; k < n; k++) {
+        size_t at = s[k];
+        while (!same(P[T[at] - 1], P[first + k])) at = (at + 1) & mask;
+        firsts += (number[first + k] = T[at] - 1) == first + k;
+      }
+    }
+    base[c + 1] = firsts;
+  });
+  for (size_t c = 0; c < pieces; c++) base[c + 1] += base[c];
+  const size_t points = base[pieces];
+  Array<uint32_t> named(pieces * kCorners);
+  par(pieces, 1, [&](size_t c, size_t, size_t) {
+    uint32_t k = base[c];
+    for (size_t i = c * kCorners, e = i + count[c]; i < e; i++) if (number[i] == i) { at(data, k, 0) = P[i]; named[i] = k++; }
+  });
+  par(triangles, kPiece, [&](size_t c, size_t b, size_t e) {
+    uint32_t *mine = &number[c * kCorners];
+    for (uint32_t i = 0; i < count[c]; i++) mine[i] = named[mine[i]];
+    for (size_t t = b; t < e; t++) if (uint32_t *o = I + t * 3; !broken || o[0] != kNone) for (size_t k = 0; k < 3; k++) o[k] = mine[o[k]];
+  });
+  if (broken) {
+    size_t left = 0;
+    for (size_t t = 0; t < triangles; t++) if (I[t * 3] != kNone) memmove(I + left++ * 3, I + t * 3, 12);
+    m.idx.resize(left * 3);
+  }
+  own = {}; number = {}; named = {};
+  big.reset();
+  progress(0.6);
+  finish(m, points, creaseDegrees, std::move(faces), std::move(list));
+}
+
+void makeNormals(Mesh &m, float creaseDegrees, bool pack) {
+  if (m.points || m.idx.empty()) return;
+  m.idx.resize(m.idx.size() / 3 * 3);
+  const size_t corners = m.idx.size(), n = m.pos.size();
+  // Welds equal positions: one number per vertex.
+  Array<uint32_t> id(n), first, list(corners);
+  Array<Vec3> faces(corners / 3);
+  memory::Ahead ahead, more;
+  ahead.go(faces.data(), corners * 4);
+  more.go(list.data(), corners * 4);
+  const Vec3 *P = m.pos.data();
+  const bool plain = pack && m.uv[0].empty() && m.uv[1].empty() && m.col.empty();
+  const size_t points = share(n, [=](size_t i) { return hash(clean(P[i])); }, [=](size_t a, size_t b) { return same(clean(P[a]), clean(P[b])); }, id.data(), plain ? &first : nullptr);
+  if (plain) {
+    // Corners at the same place can share one vertex.
+    if (!memory::place(m.idx.data())) {
+      Array<uint32_t> old = std::move(m.idx);
+      { memory::Result here; m.idx = {}; m.idx.resize(corners); }
+      par(corners, kWide, [&](size_t, size_t b, size_t e) { for (size_t c = b; c < e; c++) m.idx[c] = id[old[c]]; });
+    } else par(corners, kWide, [&](size_t, size_t b, size_t e) { for (size_t c = b; c < e; c++) m.idx[c] = id[m.idx[c]]; });
+    // This block comes last, so the room it does not need can go to the next one.
+    float *data = room(m, points, corners);
+    par(points, kWide, [&](size_t, size_t b, size_t e) { for (size_t v = b; v < e; v++) at(data, v, 0) = P[first[v]]; });
+    m.pos = {}; id = {}; first = {};
+    finish(m, points, creaseDegrees, std::move(faces), std::move(list));
+    return;
+  }
+  uint32_t *I = m.idx.data();
+  par(corners / 3, kWide, [&](size_t, size_t b, size_t e) {
+    for (size_t t = b; t < e; t++) faces[t] = cross(P[I[t * 3 + 1]] - P[I[t * 3]], P[I[t * 3 + 2]] - P[I[t * 3]]);
+  });
+  std::vector<uint32_t> start;
+  around([I, &id](size_t c) { return id[I[c]]; }, corners, points, start, list);
   id = {};
   // New vertices: one per (source vertex, normal).
-  // Without UVs or colors, corners at the same place can share one vertex.
   struct Made { uint32_t src, next; Vec3 nrm; };
-  const bool plain = m.uv[0].empty() && m.uv[1].empty() && m.col.empty();
-  Array<uint32_t> last(plain ? 0 : n, kNone);
-  const float limit = std::cos(creaseDegrees * float(M_PI) / 180);
-  const size_t chunks = (unique + kChunk - 1) / kChunk;
+  Array<uint32_t> last(n, kNone);
+  const size_t chunks = (points + kChunk - 1) / kChunk;
   std::vector<std::vector<Made>> made(chunks);
+  par(points, kChunk, [&](size_t c, size_t b, size_t e) {
+    std::vector<Made> &out = made[c];
+    out.reserve(e - b);
+    Smooth s = smooth(faces.data(), creaseDegrees);
+    for (size_t v = b; v < e; v++) {
+      const size_t k = start[v + 1] - start[v];
+      uint32_t *L = &list[start[v]];
+      auto use = [&](uint32_t corner, Vec3 nrm) {
+        const uint32_t src = I[corner];
+        uint32_t &newest = last[src], w = newest;
+        while (w != kNone && dot(out[w].nrm - nrm, out[w].nrm - nrm) > 1e-6f) w = out[w].next;
+        if (w == kNone) { w = uint32_t(out.size()); out.push_back({src, newest, nrm}); newest = w; }
+        I[corner] = w;
+      };
+      s.run(L, k, use, [&](Vec3 nrm) { for (size_t a = 0; a < k; a++) use(L[a], nrm); });
+    }
+  });
+  std::vector<uint32_t> base(chunks + 1);
+  for (size_t c = 0; c < chunks; c++) base[c + 1] = base[c] + uint32_t(made[c].size());
+  par(points, kChunk, [&](size_t c, size_t b, size_t e) { if (base[c]) for (size_t k = start[b]; k < start[e]; k++) I[list[k]] += base[c]; });
+  list = {}; faces = {}; last = {};
+  const size_t total = base[chunks];
   Mesh o;
   o.material = m.material;
   o.layer = m.layer;
   o.runs = std::move(m.runs);  // the triangles keep their order
-  o.idx.resize(corners);
-  par(unique, kChunk, [&](size_t c, size_t b, size_t e) {
-    std::vector<Made> &out = made[c];
-    out.reserve(e - b);
-    std::vector<Vec3> face(16), unit(16);
-    // Plain local pointers, so the inner loops don't look them up again and again.
-    const Vec3 *F = fn.data();
-    const uint32_t *S = start.data(), *from = I;
-    uint32_t *all = list.data(), *to = o.idx.data(), *chain = last.data();
-    for (size_t v = b; v < e; v++) {
-      uint32_t *L = all + S[v];
-      const size_t k = S[v + 1] - S[v];
-      std::sort(L, L + k);
-      if (k > face.size()) { face.resize(k); unit.resize(k); }
-      Vec3 *f = face.data(), *u = unit.data();
-      for (size_t a = 0; a < k; a++) { f[a] = F[L[a] / 3]; u[a] = normalize(f[a]); }
-      uint32_t here = kNone;
-      for (size_t a = 0; a < k; a++) {
-        Vec3 sum = f[a];
-        if (k <= 512) for (size_t q = 0; q < k; q++) if (q != a && dot(u[a], u[q]) > limit) sum = sum + f[q];
-        sum = normalize(sum);
-        const uint32_t src = from[L[a]];
-        uint32_t &newest = plain ? here : chain[src], w = newest;
-        while (w != kNone && dot(out[w].nrm - sum, out[w].nrm - sum) > 1e-6f) w = out[w].next;
-        if (w == kNone) { w = uint32_t(out.size()); out.push_back({src, newest, sum}); newest = w; }
-        to[L[a]] = w;
+  o.idx = std::move(m.idx);
+  if (pack) {
+    Packed &q = o.packed;
+    q.count = total;
+    q.nrm = 12;
+    q.stride = 24;
+    for (int k = 0; k < 2; k++) if (!m.uv[k].empty()) { q.uv[k] = q.stride; q.stride += 8; }
+    if (!m.col.empty()) { q.col = q.stride; q.stride += 16; }
+    { memory::Result here; q.bytes.resize(total * q.stride); }
+    std::vector<std::array<Vec3, 2>> box(chunks);
+    par(chunks, 1, [&](size_t c, size_t, size_t) {
+      char *to = q.bytes.data() + base[c] * q.stride;
+      Vec3 lo = q.lo, hi = q.hi;
+      for (const Made &x : made[c]) {
+        const Vec3 p = P[x.src];
+        memcpy(to, &p, 12);
+        memcpy(to + 12, &x.nrm, 12);
+        for (int k = 0; k < 2; k++) if (q.uv[k]) memcpy(to + q.uv[k], &m.uv[k][x.src], 8);
+        if (q.col) memcpy(to + q.col, &m.col[x.src], 16);
+        to += q.stride;
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
+        lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+        hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
       }
+      box[c] = {lo, hi};
+      made[c] = {};
+    });
+    for (auto [lo, hi] : box) {
+      q.lo = {std::min(q.lo.x, lo.x), std::min(q.lo.y, lo.y), std::min(q.lo.z, lo.z)};
+      q.hi = {std::max(q.hi.x, hi.x), std::max(q.hi.y, hi.y), std::max(q.hi.z, hi.z)};
     }
-  });
-  std::vector<uint32_t> at(chunks + 1);
-  for (size_t c = 0; c < chunks; c++) at[c + 1] = at[c] + uint32_t(made[c].size());
-  par(unique, kChunk, [&](size_t c, size_t b, size_t e) { if (at[c]) for (size_t k = start[b]; k < start[e]; k++) o.idx[list[k]] += at[c]; });
-  list = {}; fn = {}; last = {}; m.idx = {};
-  const size_t total = at[chunks];
+    m = std::move(o);
+    return;
+  }
   o.pos.resize(total); o.nrm.resize(total);
   for (int k = 0; k < 2; k++) if (!m.uv[k].empty()) o.uv[k].resize(total);
   if (!m.col.empty()) o.col.resize(total);
   par(chunks, 1, [&](size_t c, size_t, size_t) {
-    size_t v = at[c];
+    size_t v = base[c];
     for (const Made &x : made[c]) {
       o.pos[v] = P[x.src]; o.nrm[v] = x.nrm;
       for (int k = 0; k < 2; k++) if (!m.uv[k].empty()) o.uv[k][v] = m.uv[k][x.src];

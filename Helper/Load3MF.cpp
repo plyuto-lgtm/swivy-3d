@@ -1,5 +1,4 @@
-#include "Model.h"
-#include "../Vendor/src/miniz/miniz.h"
+#include "Zip.h"
 #include "../Vendor/src/pugixml/pugixml.hpp"
 #include <algorithm>
 #include <memory>
@@ -8,23 +7,6 @@
 #include <unordered_map>
 
 namespace {
-struct Zip {
-  mz_zip_archive z{};
-  explicit Zip(const std::string &p) {
-    if (!mz_zip_reader_init_file(&z, p.c_str(), 0)) throw std::runtime_error("This 3MF file is damaged.");
-  }
-  ~Zip() { mz_zip_reader_end(&z); }
-  bool read(std::string name, std::vector<uint8_t> &out) {
-    while (!name.empty() && name[0] == '/') name.erase(0, 1);
-    int i = mz_zip_reader_locate_file(&z, name.c_str(), nullptr, 0);
-    mz_zip_archive_file_stat st;
-    if (i < 0 || !mz_zip_reader_file_stat(&z, mz_uint(i), &st)) return false;
-    if (st.m_uncomp_size > (3ull << 30)) throw std::runtime_error("This model is too large to show.");
-    out.resize(size_t(st.m_uncomp_size));
-    return mz_zip_reader_extract_to_mem(&z, mz_uint(i), out.data(), out.size(), 0);
-  }
-};
-
 // Elements may carry any namespace prefix, so compare local names.
 const char *local(const char *n) { const char *c = strrchr(n, ':'); return c ? c + 1 : n; }
 bool is(pugi::xml_node n, const char *name) { return !strcmp(local(n.name()), name); }
@@ -47,7 +29,7 @@ Mat4 parseTransform(const char *s) {
 }  // namespace
 
 Model load3MF(const std::string &path) {
-  Zip zip(path);
+  Zip zip(path, "This 3MF file is damaged.");
   std::vector<uint8_t> buf;
   std::string root = "3D/3dmodel.model";
   if (zip.read("_rels/.rels", buf)) {

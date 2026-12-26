@@ -136,7 +136,13 @@ bool FastOBJ::read(const std::string &path) {
     std::copy(p.col.begin(), p.col.end(), col.begin() + long(at[c].col));
     p.pos = {}; p.uv = {}; p.nrm = {}; p.col = {};
   });
-  for (int k = 0; k < 3; k++) if (any[k]) corner[k].resize(all.tri * 3);
+  {
+    // Without more than points, this list is used as it is.
+    std::optional<memory::Result> here;
+    if (!any[1] && !any[2] && !all.col) here.emplace();
+    corner[0].resize(all.tri * 3);
+  }
+  for (int k = 1; k < 3; k++) if (any[k]) corner[k].resize(all.tri * 3);
   const size_t count[3] = {all.pos, all.uv, all.nrm};
   par(parts.size(), 1, [&](size_t c, size_t, size_t) {
     Part &p = parts[c];
@@ -208,6 +214,35 @@ void FastOBJ::fill(Mesh &out, const std::vector<size_t> &list, const Origin &ori
   }
   size_t total = 0;
   for (size_t p : list) total += (pieces[p + 1] - pieces[p]) * 3;
+  if (!n && !t && col.empty()) {
+    // Only the points this shape uses, each of them once.
+    { memory::Result here; out.idx.resize(total); }
+    Array<uint32_t> number(pos.size());
+    par(number.size(), kChunk, [&](size_t, size_t b, size_t e) { std::fill(number.begin() + long(b), number.begin() + long(e), 0); });
+    size_t at = 0;
+    for (size_t p : list) {
+      const uint32_t *in = corner[0].data() + pieces[p] * 3;
+      const size_t count = (pieces[p + 1] - pieces[p]) * 3;
+      par(count, kChunk, [&](size_t, size_t b, size_t e) {
+        for (size_t i = b; i < e; i++) { std::atomic_ref used(number[in[i]]); if (!used.load(std::memory_order_relaxed)) used.store(1, std::memory_order_relaxed); }
+      });
+    }
+    std::vector<uint32_t> base(number.size() / kChunk + 2);
+    par(number.size(), kChunk, [&](size_t c, size_t b, size_t e) { uint32_t k = 0; for (size_t i = b; i < e; i++) k += number[i]; base[c + 1] = k; });
+    for (size_t c = 1; c < base.size(); c++) base[c] += base[c - 1];
+    out.pos.resize(base.back());
+    par(number.size(), kChunk, [&](size_t c, size_t b, size_t e) {
+      uint32_t k = base[c];
+      for (size_t i = b; i < e; i++) if (number[i]) { out.pos[k] = origin(pos[i][0], pos[i][1], pos[i][2]); number[i] = k++; }
+    });
+    for (size_t p : list) {
+      const uint32_t *in = corner[0].data() + pieces[p] * 3;
+      const size_t count = (pieces[p + 1] - pieces[p]) * 3;
+      par(count, kChunk, [&](size_t, size_t b, size_t e) { for (size_t i = b; i < e; i++) out.idx[at + i] = number[in[i]]; });
+      at += count;
+    }
+    return;
+  }
   out.pos.resize(total); out.idx.resize(total);
   if (n) out.nrm.resize(total);
   if (t) out.uv[0].resize(total);

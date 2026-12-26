@@ -2,52 +2,29 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// Which files open in Swivy when you double-click them in Finder.
+/// macOS asks about every single file type, and no app can join those questions. So Swivy never asks for many types
+/// at once, only for the one the user picked, and skips the types it already has.
 enum DefaultApps {
-    /// Files for exchange between apps. Project files stay with the app that made them.
-    static var common: [Format] { Format.allCases.filter { !$0.hasOwnApp } }
+    static func has(_ type: UTType) -> Bool { NSWorkspace.shared.urlForApplication(toOpen: type).map(isMine) ?? false }
+    static func has(_ format: Format) -> Bool { !format.mainTypes.isEmpty && format.mainTypes.allSatisfy(has) }
+    private static func isMine(_ app: URL) -> Bool { Bundle(url: app)?.bundleIdentifier == Bundle.main.bundleIdentifier }
 
-    static func has(_ format: Format) -> Bool {
-        let types = format.mainTypes
-        return !types.isEmpty && types.allSatisfy { type in
-            NSWorkspace.shared.urlForApplication(toOpen: type).flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier
-        }
-    }
-
-    static func set(_ formats: [Format], _ value: Bool) async {
-        for type in formats.flatMap(\.types) {
-            let key = "Previous.\(type.identifier)", ws = NSWorkspace.shared
+    static func set(_ types: [UTType], _ value: Bool) async {
+        let ws = NSWorkspace.shared
+        for type in types where has(type) != value {
+            let key = "Previous.\(type.identifier)", app: URL?
             if value {
-                if let old = ws.urlForApplication(toOpen: type), Bundle(url: old)?.bundleIdentifier != Bundle.main.bundleIdentifier {
-                    UserDefaults.standard.set(old.path, forKey: key)
-                }
-                try? await ws.setDefaultApplication(at: Bundle.main.bundleURL, toOpen: type)
+                if let old = ws.urlForApplication(toOpen: type) { UserDefaults.standard.set(old.path, forKey: key) }
+                app = Bundle.main.bundleURL
             } else {
-                // Give the format back to the app that had it before.
+                // Give the type back to the app that had it before.
                 let old = UserDefaults.standard.string(forKey: key).map { URL(filePath: $0) }
-                    ?? ws.urlsForApplications(toOpen: type).first { Bundle(url: $0)?.bundleIdentifier != Bundle.main.bundleIdentifier }
-                if let old { try? await ws.setDefaultApplication(at: old, toOpen: type) }
+                app = old.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } ?? ws.urlsForApplications(toOpen: type).first { !isMine($0) }
             }
+            guard let app else { continue }
+            // After a "Keep" the other types of the format are left alone too.
+            do { try await ws.setDefaultApplication(at: app, toOpen: type) } catch { return }
+            if has(type) != value { return }
         }
-    }
-
-    /// Asks one time, when the first model is on screen.
-    static func askOnce(in window: NSWindow) {
-        let key = "AskedDefault"
-        guard !UserDefaults.standard.bool(forKey: key), window.attachedSheet == nil else { return }
-        UserDefaults.standard.set(true, forKey: key)
-        guard !common.allSatisfy(has) else { return }
-        question().beginSheetModal(for: window) { answer in
-            guard answer == .alertFirstButtonReturn else { return }
-            Task { await set(common, true) }
-        }
-    }
-
-    static func question() -> NSAlert {
-        let alert = NSAlert()
-        alert.messageText = "Open 3D files in Swivy?"
-        alert.informativeText = "STEP, STL, OBJ, glTF and other 3D files will open in Swivy. Blender, Plasticity and other project files stay with their own apps."
-        alert.addButton(withTitle: "Make Default")
-        alert.addButton(withTitle: "Not Now")
-        return alert
     }
 }

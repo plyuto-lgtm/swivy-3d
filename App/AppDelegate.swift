@@ -4,7 +4,10 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: NSWindow?
 
-    func applicationWillFinishLaunching(_ notification: Notification) { NSApp.mainMenu = makeMenu() }
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Task.detached(priority: .userInitiated) { _ = ModelView.light }  // ready before the first file is
+        NSApp.mainMenu = makeMenu()
+    }
     func applicationWillTerminate(_ notification: Notification) { Loader.stopAll() }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 
@@ -26,9 +29,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings?.makeKeyAndOrderFront(nil)
     }
-    @objc func makeDefault(_ sender: Any?) {
-        if DefaultApps.question().runModal() == .alertFirstButtonReturn { Task { await DefaultApps.set(DefaultApps.common, true) } }
-    }
     @objc func showLicenses(_ sender: Any?) {
         if let url = Bundle.main.url(forResource: "Licenses", withExtension: "txt") { NSWorkspace.shared.open(url) }
     }
@@ -47,21 +47,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return item
         }
 
-        let app = menu("Swivy")
-        add(app, "About Swivy", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        let app = menu("Swivy 3D")
+        add(app, "About Swivy 3D", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
         app.addItem(.separator())
         add(app, "Settings…", #selector(showSettings), ",")
-        add(app, "Make Swivy the Default…", #selector(makeDefault))
         app.addItem(.separator())
         let services = add(app, "Services", nil)
         services.submenu = NSMenu()
         NSApp.servicesMenu = services.submenu
         app.addItem(.separator())
-        add(app, "Hide Swivy", #selector(NSApplication.hide(_:)), "h")
+        add(app, "Hide Swivy 3D", #selector(NSApplication.hide(_:)), "h")
         add(app, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
         add(app, "Show All", #selector(NSApplication.unhideAllApplications(_:)))
         app.addItem(.separator())
-        add(app, "Quit Swivy", #selector(NSApplication.terminate(_:)), "q")
+        add(app, "Quit Swivy 3D", #selector(NSApplication.terminate(_:)), "q")
 
         let file = menu("File")
         add(file, "Open…", #selector(NSDocumentController.openDocument(_:)), "o")
@@ -71,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         file.addItem(.separator())
         add(file, "Open in…", #selector(ViewerController.openInEditor), "e")
         add(file, "Open in Other App…", #selector(ViewerController.openInOther), "e", [.command, .option])
+        add(file, "Always Open in Swivy 3D", #selector(ViewerController.toggleDefault))
         file.addItem(.separator())
         add(file, "Close", #selector(NSWindow.performClose(_:)), "w")
         file.addItem(.separator())

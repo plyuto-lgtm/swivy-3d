@@ -32,6 +32,31 @@ enum RenderTest {
         }
     }
 
+    /// Swivy --time file...: opens every file five times and prints the time until the first picture is drawn.
+    /// Slow formats are opened as new files the first time, and from the saved copy after that.
+    static func time(_ paths: [String]) {
+        Task {
+            for path in paths {
+                let url = URL(filePath: path)
+                guard let format = Format(url: url) else { continue }
+                var times: [Double] = [], size = ""
+                for _ in 0..<5 {
+                    let start = CACurrentMediaTime()
+                    guard let model = try? await Loader.load(url, format: format, progress: { _ in }) else { print("FAIL \(url.lastPathComponent)"); break }
+                    let view = ModelView()
+                    view.frame = NSRect(x: 0, y: 0, width: 1200, height: 800)
+                    view.show(model, keepCamera: false)
+                    _ = view.snapshot()
+                    times.append(CACurrentMediaTime() - start)
+                    size = model.points > 0 ? "\(model.points) points" : "\(model.triangles) triangles"
+                }
+                let all = times.map { String(format: "%.2f", $0) }.joined(separator: " ")
+                print("\(url.lastPathComponent)  \(size)  \(all) s")
+            }
+            exit(0)
+        }
+    }
+
     /// Swivy --gestures file: sends real mouse and trackpad events and checks that the camera reacts.
     static func gestures(_ path: String) {
         Task {
@@ -194,7 +219,7 @@ enum RenderTest {
             window.orderBack(nil)
             try? await Task.sleep(for: .seconds(3))
             var failed = false
-            for round in 0..<2 {
+            for _ in 0..<2 {
                 for width in stride(from: from, through: to, by: step) {
                     window.setContentSize(NSSize(width: width, height: 500))
                     try? await Task.sleep(for: .milliseconds(350))

@@ -8,16 +8,16 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                ForEach(Format.allCases, id: \.self) { format in
-                    Toggle(format.name, isOn: Binding { on.contains(format) } set: { set([format], $0) })
-                }
+                toggles(Format.allCases.filter { !$0.isRare })
             } header: {
-                Text("Open these files in Swivy by default")
+                Text("Open these files in Swivy 3D by default")
+            }
+            Section {
+                toggles(Format.allCases.filter(\.isRare))
+            } header: {
+                Text("Rare formats")
             } footer: {
-                HStack {
-                    Spacer()
-                    Button("Turn On All 3D Formats") { set(DefaultApps.common, true) }
-                }
+                Text("macOS asks you to confirm each file type, so a format with several types can ask more than once.")
             }
         }
         .formStyle(.grouped)
@@ -27,12 +27,18 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
 
-    private func refresh() { on = Set(Format.allCases.filter(DefaultApps.has)) }
+    private func toggles(_ formats: [Format]) -> some View {
+        ForEach(formats, id: \.self) { format in
+            Toggle(format.name, isOn: Binding { on.contains(format) } set: { set(format, $0) })
+        }
+    }
 
-    private func set(_ formats: [Format], _ value: Bool) {
+    private func refresh() { on = Set(Format.allCases.filter { DefaultApps.has($0) }) }
+
+    private func set(_ format: Format, _ value: Bool) {
         busy = true
         Task {
-            await DefaultApps.set(formats, value)
+            await DefaultApps.set(format.mainTypes, value)
             refresh()
             busy = false
         }
