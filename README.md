@@ -7,7 +7,7 @@
 **Like Preview, but for 3D files.**<br>
 See that it's the right file, then open it in your 3D editor with one click.
 
-**[Download for Mac](https://github.com/plyuto-lgtm/swivy/releases/latest/download/Swivy-3D.dmg)**<br>
+**[Download for Mac](https://github.com/plyuto-lgtm/swivy-3d/releases/latest/download/Swivy-3D.dmg)**<br>
 <sub>Free. macOS 15 or later, Apple silicon.</sub>
 
 <br>
@@ -118,8 +118,8 @@ You need a Mac with Apple silicon, macOS 15 or later, and Xcode.
 
 ```bash
 brew install xcodegen
-git clone https://github.com/plyuto-lgtm/swivy.git
-cd swivy
+git clone https://github.com/plyuto-lgtm/swivy-3d.git
+cd swivy-3d
 ./build.sh
 ```
 
