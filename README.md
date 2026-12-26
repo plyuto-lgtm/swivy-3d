@@ -5,7 +5,7 @@
 # Swivy
 
 **Like Preview, but for 3D files.**<br>
-Open a model on your Mac, turn it around, look inside. That's all.
+A quick look at 3D and CAD models, also in formats that macOS doesn't open by itself.
 
 <br>
 
@@ -15,6 +15,14 @@ Open a model on your Mac, turn it around, look inside. That's all.
 </picture>
 
 </div>
+
+## Why I made it
+
+I work with a lot of versions of 3D models, both visual 3D and CAD. To check one file, I had to open a big 3D app and wait. macOS has Preview for pictures and PDFs, but it doesn't open many 3D formats.
+
+So I made Swivy to solve my own problem. Open a file, turn it around, look inside, close it, open the next one.
+
+It is only a preview. It doesn't edit or convert your models. For that, one click opens the file in your 3D app.
 
 ## What it does
 
