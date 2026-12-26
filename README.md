@@ -51,24 +51,51 @@ You wait for the heavy app only once, for the right file. Swivy 3D itself is onl
 
 ## How fast it opens
 
-Time from opening the file to the first picture:
+Large STL, OBJ, PLY, GLB and LAS files open in about 0.1 seconds.
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="Design/page/gyroid.webp" alt="A ball made of a curved lattice"><br><b>0.09 s</b><br>STL, 10 million triangles, 503 MB</td>
-<td width="33%" valign="top"><img src="Design/page/mountains.webp" alt="Colorful mountains made of points"><br><b>0.11 s</b><br>LAS, 30 million points, 780 MB</td>
-<td width="33%" valign="top"><img src="Design/page/folds.webp" alt="A ball with deep folds"><br><b>0.13 s</b><br>PLY, 8.4 million triangles, 172 MB</td>
+<td width="33%" valign="top"><img src="Design/page/gyroid.webp" alt="A ball made of a curved lattice"><br><b>Gyroid</b></td>
+<td width="33%" valign="top"><img src="Design/page/mountains.webp" alt="Colorful mountains made of points"><br><b>Mountains</b></td>
+<td width="33%" valign="top"><img src="Design/page/folds.webp" alt="A ball with deep folds"><br><b>Folds</b></td>
 </tr>
 <tr>
-<td width="33%" valign="top"><img src="Design/page/knot.webp" alt="A knot made of rope"><br><b>0.10 s</b><br>OBJ, 5.2 million triangles, 203 MB</td>
-<td width="33%" valign="top"><img src="Design/page/dahlia.webp" alt="A flower made of small petals"><br><b>0.07 s</b><br>GLB, 5.3 million triangles, 130 MB</td>
-<td width="33%" valign="top"><img src="Design/page/gears.webp" alt="A tower of 64 gears"><br><b>1.6 s, then 0.01 s</b><br>STEP, 64 gears, 110 MB</td>
+<td width="33%" valign="top"><img src="Design/page/knot.webp" alt="A knot made of rope"><br><b>Knot</b></td>
+<td width="33%" valign="top"><img src="Design/page/dahlia.webp" alt="A flower made of small petals"><br><b>Dahlia</b></td>
+<td width="33%" valign="top"><img src="Design/page/gears.webp" alt="A tower of 64 gears"><br><b>Gears</b></td>
 </tr>
 </table>
 
+Time from opening the file to the first picture, in version 1.1.1:
+
+| Model | Format | What's inside | File size | Time |
+|---|---|---|--:|--:|
+| Gyroid | STL | 10 million triangles | 503 MB | **0.11 s** |
+| Mountains | LAS | 30 million points | 780 MB | **0.12 s** |
+| Folds | PLY | 8.4 million triangles | 172 MB | **0.13 s** |
+| Knot | OBJ | 5.2 million triangles | 203 MB | **0.11 s** |
+| Dahlia | GLB | 5.3 million triangles | 130 MB | **0.07 s** |
+| Impeller | GLB | 71 thousand triangles | 1.7 MB | **0.01 s** |
+| Waves | FBX | 1 million triangles | 30 MB | **0.21 s** |
+| Waves | 3MF | 1 million triangles | 14 MB | **0.33 s** |
+| Waves | USDZ | 1 million triangles | 42 MB | **0.97 s** |
+| Gears | STEP | 64 gears | 110 MB | **1.8 s**, then 0.01 s |
+| Flange | STEP | 1 part | 0.5 MB | **0.09 s**, then 0.01 s |
+
 CAD files hold exact surfaces, so the first time takes longer. After that Swivy 3D remembers the result.
 
-<sub>Measured with `Swivy --time` on an Apple M5 Pro. The app was already running and the files were already in memory. The first file after the start takes a little longer.</sub>
+<sub>The middle result of 15 runs with `Swivy --time` on an Apple M5 Pro, or of 3 runs for the first time of a CAD file. The app was already running, the files were already in memory, and other programs were working too. The first file after the start takes a little longer.</sub>
+
+## Other tests
+
+Results for version 1.1.1:
+
+| Test | Result |
+|---|---|
+| Open 5,500 files, most of them damaged on purpose | No crash |
+| Open 584 test files, compare with version 1.1 | Same result for all |
+| Rotate, pan, zoom, cut and reload | 26 of 26 checks passed |
+| Change the window size, do no work at rest | 57 of 57 checks passed |
 
 ## Formats
 
@@ -111,7 +138,7 @@ The app is then in `build/dd/Build/Products/Release/Swivy 3D.app`. Copy it to Ap
 - `Helper/OpenCASCADE/` has changed copies of some Open CASCADE files, so CAD files load on all cores. Each one says what it replaces.
 - `Vendor/` holds the prebuilt libraries, with Open CASCADE 8.0.2 for CAD. Only the headers that Swivy 3D uses are here. The rest is in [the Open CASCADE source](https://github.com/Open-Cascade-SAS/OCCT).
 - `Tests/make-rare.py <out folder>` writes a small, exact test file for each of the rare formats, and `Tests/stats.py` checks what the loader made of them.
-- `Tests/make-large.cpp` writes the large models from "How fast it opens" (not the gears), and `Swivy --time file...` measures them.
+- `Tests/make-large.cpp` writes the large models from "How fast it opens", and `Tests/make-waves.py` writes Waves with Blender. `Swivy --time file...` measures them.
 - `Tests/render-all.sh <out folder> file...` draws files in every look.
 - `Swivy --render <out folder> file... --cut` draws them cut open.
 - `Swivy --gestures file` checks rotate, pan, zoom, Cut and reload.
