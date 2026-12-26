@@ -1,0 +1,209 @@
+{
+  "fill-specializations": [
+    {
+      "value": "system-light"
+    },
+    {
+      "appearance": "dark",
+      "value": "system-dark"
+    }
+  ],
+  "groups": [
+    {
+      "name": "Ring",
+      "layers": [
+        {
+          "image-name": "bevel.svg",
+          "name": "bevel",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "image-name": "ring.svg",
+          "name": "ring",
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "extended-gray:0.34,1",
+                  "extended-gray:0.1,1"
+                ]
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:1,1"
+              }
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.6
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Lens",
+      "layers": [
+        {
+          "image-name": "glint.svg",
+          "name": "glint",
+          "glass": false,
+          "blend-mode": "plus-lighter",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "image-name": "lens-tint.svg",
+          "name": "tint",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "image-name": "lens.svg",
+          "name": "lens",
+          "fill": {
+            "solid": "extended-srgb:1,1,1,0"
+          }
+        }
+      ],
+      "refractivity": {
+        "enabled": true,
+        "depth": 0.8,
+        "strength": 0.3
+      },
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Glass disc",
+      "layers": [
+        {
+          "image-name": "disc.svg",
+          "name": "disc",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:1,1,1,0"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:1,1,1,0.05"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:1,0.1"
+              }
+            }
+          ]
+        }
+      ],
+      "refractivity": {
+        "enabled": true,
+        "depth": 0.22,
+        "strength": 0.34
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.7
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Cylinder",
+      "layers": [
+        {
+          "image-name": "cylinder.png",
+          "name": "cylinder",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "tinted",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "image-name": "cylinder-mono.svg",
+          "name": "cylinder mono",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "tinted",
+              "value": 1
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

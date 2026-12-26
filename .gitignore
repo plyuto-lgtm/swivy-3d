@@ -1,0 +1,10 @@
+build/
+*.xcodeproj
+.DS_Store
+*.step.txt
+# Icon drafts stay on the Mac. The final icon is App/AppIcon.icon.
+Design/*
+!Design/icon-source/
+!Design/export/
+Design/export/*
+!Design/export/Facet-icon-1024.png
