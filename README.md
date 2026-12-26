@@ -14,7 +14,7 @@ See that it's the right file, then open it in your 3D editor with one click.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Design/page/hero-dark.webp">
-  <img src="Design/page/hero-light.webp" width="100%" alt="Swivy 3D window with a colorful planetary gear and the list of its parts">
+  <img src="Design/page/hero-light.webp" width="100%" alt="Swivy 3D window with a jet fan and the list of its parts">
 </picture>
 
 </div>
@@ -56,7 +56,7 @@ Large STL, OBJ, PLY, GLB and LAS files open in about 0.1 seconds.
 <table>
 <tr>
 <td width="33%" valign="top"><img src="Design/page/gyroid.webp" alt="A ball made of a curved lattice"><br><b>Gyroid</b></td>
-<td width="33%" valign="top"><img src="Design/page/mountains.webp" alt="Colorful mountains made of points"><br><b>Mountains</b></td>
+<td width="33%" valign="top"><img src="Design/page/mountains.webp" alt="Mountains made of points"><br><b>Mountains</b></td>
 <td width="33%" valign="top"><img src="Design/page/folds.webp" alt="A ball with deep folds"><br><b>Folds</b></td>
 </tr>
 <tr>

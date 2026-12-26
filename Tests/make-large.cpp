@@ -227,11 +227,11 @@ static void mountains(const std::string &path, int w, int h) {
     for (int x = 0; x < w; x++) {
       const float px = (float(x) + hash(x, y)) / float(w) * 1.8f, py = (float(y) + hash(y, x + 7)) / float(h) * 1.8f, z = height(px, py), e = .0025f;
       const V n = unit(V{height(px - e, py) - z, height(px, py - e) - z, e * 2.2f});
-      const float light = std::clamp(.62f + .55f * dot(n, unit(V{-.5f, .6f, .6f})), .45f, 1.12f);
-      const auto c = tint(1.05f - z * .72f);
+      const float light = std::clamp(.62f + .55f * dot(n, unit(V{-.5f, .6f, .6f})), .62f, 1.12f);
+      const float c = 205 + 45 * std::clamp(z * .8f, 0.f, 1.f);  // gray stone, lighter at the top
       char *p = &out[(size_t(y) * size_t(w) + size_t(x)) * 26];
       const int32_t at[3] = {int32_t(px * 500000), int32_t(py * 500000), int32_t(z * 150000)};
-      uint16_t rgb[3]; for (size_t k = 0; k < 3; k++) rgb[k] = uint16_t(std::clamp(c[k] * light, 0.f, 255.f) * 257);
+      uint16_t rgb[3]; for (size_t k = 0; k < 3; k++) rgb[k] = uint16_t(std::clamp(c * light, 0.f, 255.f) * 257);
       memcpy(p, at, 12); memcpy(p + 20, rgb, 6);
     }
   });
