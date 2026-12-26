@@ -7,7 +7,7 @@
 /// New shared memory without a name, so it is gone as soon as nobody uses it. -1 when there is none.
 static inline int openSharedMemory(void) {
   char name[32];
-  snprintf(name, sizeof name, "/facet-%08x%08x", arc4random(), arc4random());
+  snprintf(name, sizeof name, "/swivy-%08x%08x", arc4random(), arc4random());
   const int fd = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
   if (fd >= 0) shm_unlink(name);
   return fd;

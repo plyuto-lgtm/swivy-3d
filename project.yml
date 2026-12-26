@@ -25,7 +25,7 @@ targets:
       - App
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.plyuto.facet
+        PRODUCT_BUNDLE_IDENTIFIER: com.plyuto.swivy
         PRODUCT_NAME: Swivy
         INFOPLIST_FILE: App/Info.plist
         SWIFT_OBJC_BRIDGING_HEADER: App/Shared.h
@@ -58,7 +58,7 @@ targets:
       - App/ModelView.swift
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.plyuto.facet.preview
+        PRODUCT_BUNDLE_IDENTIFIER: com.plyuto.swivy.preview
         PRODUCT_NAME: SwivyPreview
         INFOPLIST_FILE: Preview/Info.plist
         CODE_SIGN_ENTITLEMENTS: Preview/Preview.entitlements

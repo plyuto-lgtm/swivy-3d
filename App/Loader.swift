@@ -9,7 +9,7 @@ nonisolated enum Loader {
     static let device = MTLCreateSystemDefaultDevice()!
     private static var helper: URL { Bundle.main.bundleURL.appending(path: "Contents/Helpers/meshc") }
     private static let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appending(path: "com.plyuto.facet/Meshes", directoryHint: .isDirectory)
+        .appending(path: "com.plyuto.swivy/Meshes", directoryHint: .isDirectory)
     private static let cacheLimit = 1_000_000_000
 
     @concurrent static func load(_ url: URL, format: Format, progress: @escaping @Sendable (Double) -> Void) async throws -> LoadedModel {

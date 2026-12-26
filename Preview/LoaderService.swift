@@ -23,7 +23,7 @@ nonisolated enum LoaderService {
         defer { close(fd) }
         let result = AsyncThrowingStream<Void, any Error>.makeStream()
         let queue = DispatchQueue(label: "loader", qos: .userInitiated)
-        nonisolated(unsafe) let peer = xpc_connection_create("com.plyuto.facet.preview.loader", queue)
+        nonisolated(unsafe) let peer = xpc_connection_create("com.plyuto.swivy.preview.loader", queue)
         xpc_connection_set_event_handler(peer) { event in
             if xpc_get_type(event) == XPC_TYPE_ERROR { result.continuation.finish(throwing: Interrupted()); return }
             if let done = xpc_dictionary_get_string(event, "done") {
