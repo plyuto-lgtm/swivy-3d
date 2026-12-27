@@ -91,6 +91,36 @@ CAD files hold exact surfaces, so the first time takes longer. After that Swivy 
 
 <sub>The middle result of 15 runs with `Swivy --time` on an Apple M5 Pro, or of 3 runs for the first time of a CAD file. The app was already running, the files were already in memory, and other programs were working too. The first file after the start takes a little longer.</sub>
 
+## Compared with Apple's preview
+
+What each one can open, on macOS 27.2:
+
+| Files | Apple, with Space | Apple's Preview app | Swivy 3D |
+|---|:-:|:-:|:-:|
+| STL, OBJ, PLY, USD, USDZ, Alembic, Collada | ✓ | ✓ | ✓ |
+| GLB, glTF | – | ✓ | ✓ |
+| STEP, IGES, BREP, Plasticity, FreeCAD | – | – | ✓ |
+| 3MF, AMF, FBX | – | – | ✓ |
+| LAS, PCD, XYZ, Gaussian splats | – | – | ✓ |
+| 3DS, VRML, X3D and other rare ones | – | – | ✓ |
+| MaterialX | ✓ | ✓ | – |
+| OpenVDB | – | ✓ | – |
+
+Time to open the same files:
+
+| Model | Format | What's inside | Apple, with Space | Swivy 3D app |
+|---|---|---|--:|--:|
+| Impeller | STL | 71 thousand triangles | 0.13 s | **0.01 s** |
+| Waves | PLY | 1 million triangles | 0.4 s | **0.04 s** |
+| Waves | STL | 1 million triangles | 0.7 s | **0.03 s** |
+| Waves | OBJ | 1 million triangles | 2.3 s | **0.12 s** |
+| Waves | USDZ | 1 million triangles | 4.0 s | **1.7 s** |
+| Folds | PLY | 8.4 million triangles | 2.6 s | **0.2 s** |
+| Knot | OBJ | 5.2 million triangles | 4.8 s | **0.3 s** |
+| Gyroid | STL | 10 million triangles | 6.0 s | **0.2 s** |
+
+<sub>The middle result of 4 or 5 runs with version 1.1.2 on an Apple M5 Pro in Low Power Mode, while other programs were working too. That is why some times differ from the table above. Apple's time ends when its preview has finished working, so the picture can appear earlier, and it includes opening the preview panel, about 0.1 s. The time of Swivy 3D ends with the first picture. The Preview app column comes from the list of formats in the app itself.</sub>
+
 ## Other tests
 
 Results for version 1.1.1:
