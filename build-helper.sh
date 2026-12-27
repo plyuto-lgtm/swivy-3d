@@ -15,5 +15,5 @@ for f in Helper/*.cpp Helper/OpenCASCADE/*.cpp Vendor/src/pugixml/pugixml.cpp Ve
   xcrun clang $std $FLAGS $INC -c "$f" -o "$o" & pids+=($!)
 done
 for p in $pids; do wait $p; done
-xcrun clang++ $FLAGS "$OUT"/*.o Vendor/lib/*.a -framework CoreFoundation -Wl,-dead_strip -Wl,-no_exported_symbols -o "$OUT/meshc"
+xcrun clang++ $FLAGS "$OUT"/*.o Vendor/lib/*.a -lcompression -framework CoreFoundation -framework CoreGraphics -framework ImageIO -Wl,-dead_strip -Wl,-no_exported_symbols -o "$OUT/meshc"
 [[ -n $KEEP_SYMBOLS ]] || strip "$OUT/meshc"

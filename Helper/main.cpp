@@ -228,7 +228,7 @@ std::string convert(const std::string &kind, const std::string &in, int out) {
     static const std::map<std::string, Model (*)(const std::string &)> loaders{
         {"stl", loadSTL}, {"ply", loadPLY}, {"3mf", load3MF}, {"gltf", loadGLTF}, {"plasticity", loadPlasticity}, {"3ds", load3DS},
         {"off", loadOFF}, {"amf", loadAMF}, {"lwo", loadLWO}, {"vox", loadVOX}, {"drc", loadDraco}, {"wrl", loadScene}, {"x3d", loadScene}, {"iv", loadScene},
-        {"dxf", loadDXF}, {"pcd", loadPCD}, {"las", loadLAS}, {"xyz", loadXYZ}, {"splat", loadSplat}};
+        {"dxf", loadDXF}, {"pcd", loadPCD}, {"las", loadLAS}, {"xyz", loadXYZ}, {"splat", loadSplat}, {"vdb", loadVDB}, {"mtlx", loadMaterialX}};
     const auto loader = loaders.find(kind);
     const bool cad = kind == "step" || kind == "iges" || kind == "brep" || kind == "fcstd";
     if (!cad && loader == loaders.end() && kind != "fbx" && kind != "obj") throw std::runtime_error("This format can’t be shown.");

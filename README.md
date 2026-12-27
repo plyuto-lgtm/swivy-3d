@@ -98,13 +98,13 @@ What each one can open, on macOS 27.2:
 | Files | Apple, with Space | Apple's Preview app | Swivy 3D |
 |---|:-:|:-:|:-:|
 | STL, OBJ, PLY, USD, USDZ, Alembic, Collada | ✓ | ✓ | ✓ |
+| MaterialX | ✓ | ✓ | ✓ |
 | GLB, glTF | – | ✓ | ✓ |
+| OpenVDB | – | ✓ | ✓ |
 | STEP, IGES, BREP, Plasticity, FreeCAD | – | – | ✓ |
 | 3MF, AMF, FBX | – | – | ✓ |
 | LAS, PCD, XYZ, Gaussian splats | – | – | ✓ |
 | 3DS, VRML, X3D and other rare ones | – | – | ✓ |
-| MaterialX | ✓ | ✓ | – |
-| OpenVDB | – | ✓ | – |
 
 Time to open the same files:
 
@@ -141,11 +141,12 @@ Results for version 1.1.1:
 | **3D and games** | OBJ, FBX, glTF, GLB, PLY, Collada, Alembic |
 | **Older and rare** | 3DS, VRML, X3D, Open Inventor, DXF (3D only), LightWave, OFF, MagicaVoxel, Draco, VRM |
 | **Point clouds** | LAS, PCD, XYZ, PTS, PTX, PLY, Gaussian splats (SPLAT, SPZ) |
+| **Volumes and materials** | OpenVDB as a solid shape, MaterialX on a ball |
 | **Apple** | USD, USDZ, SceneKit |
 | **Blender** | BLEND, when Blender is installed |
 | **Saved picture only** | Fusion (F3D), Cinema 4D (C4D) |
 
-With **Space** you can see all of them, except DXF, Blender, Fusion and Cinema 4D files. For STL, OBJ, PLY, USD, Collada and Alembic, macOS shows Apple's own preview.
+With **Space** you can see all of them, except DXF, Blender, Fusion and Cinema 4D files. For STL, OBJ, PLY, USD, Collada, Alembic and MaterialX, macOS shows Apple's own preview.
 
 ## Build it
 
@@ -173,6 +174,7 @@ The app is then in `build/dd/Build/Products/Release/Swivy 3D.app`. Copy it to Ap
 - `Helper/OpenCASCADE/` has changed copies of some Open CASCADE files, so CAD files load on all cores. Each one says what it replaces.
 - `Vendor/` holds the prebuilt libraries, with Open CASCADE 8.0.2 for CAD. Only the headers that Swivy 3D uses are here. The rest is in [the Open CASCADE source](https://github.com/Open-Cascade-SAS/OCCT).
 - `Tests/make-rare.py <out folder>` writes a small, exact test file for each of the rare formats, and `Tests/stats.py` checks what the loader made of them.
+- `Tests/make-volumes.py` writes OpenVDB and MaterialX files with Blender.
 - `Tests/make-large.cpp` writes the large models from "How fast it opens", and `Tests/make-waves.py` writes Waves with Blender. `Swivy --time file...` measures them.
 - `Tests/render-all.sh <out folder> file...` draws files in every look.
 - `Swivy --render <out folder> file... --cut` draws them cut open.

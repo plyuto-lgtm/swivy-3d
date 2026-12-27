@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 nonisolated enum Format: String, CaseIterable, Sendable {
     case step, iges, brep, stl, obj, threeMF = "3mf", ply, gltf, fbx, usd, dae, abc, scn, plasticity, blend, c4d, f3d
     // Rare ones
-    case fcstd, threeDS = "3ds", wrl, x3d, iv, dxf, amf, off, lwo, vox, drc, pcd, las, xyz, splat
+    case fcstd, threeDS = "3ds", wrl, x3d, iv, dxf, amf, off, lwo, vox, drc, pcd, las, xyz, splat, vdb, mtlx
 
     init?(url: URL) {
         let ext = url.pathExtension.lowercased()
@@ -52,12 +52,14 @@ nonisolated enum Format: String, CaseIterable, Sendable {
         case .las: "LAS points"
         case .xyz: "XYZ, PTS, PTX points"
         case .splat: "Splat, SPZ"
+        case .vdb: "OpenVDB (VDB)"
+        case .mtlx: "MaterialX (MTLX)"
         default: rawValue.uppercased()
         }
     }
 
     /// Shown in their own part of the settings.
-    var isRare: Bool { [.fcstd, .threeDS, .wrl, .x3d, .iv, .dxf, .amf, .off, .lwo, .vox, .drc, .pcd, .las, .xyz, .splat].contains(self) }
+    var isRare: Bool { [.fcstd, .threeDS, .wrl, .x3d, .iv, .dxf, .amf, .off, .lwo, .vox, .drc, .pcd, .las, .xyz, .splat, .vdb, .mtlx].contains(self) }
     var isCAD: Bool { [.step, .iges, .brep, .plasticity, .f3d, .fcstd].contains(self) }
     /// Formats Apple's own frameworks read well.
     var isApple: Bool { [.usd, .dae, .abc, .scn].contains(self) }

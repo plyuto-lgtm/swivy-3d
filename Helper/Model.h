@@ -200,4 +200,6 @@ Model loadPCD(const std::string &path);
 Model loadLAS(const std::string &path);
 Model loadXYZ(const std::string &path);
 Model loadSplat(const std::string &path);
+Model loadVDB(const std::string &path);
+Model loadMaterialX(const std::string &path);
 Model loadCAD(const std::string &path, const std::string &kind);

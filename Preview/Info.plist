@@ -71,6 +71,8 @@
 				<string>com.plyuto.las</string>
 				<string>com.plyuto.xyz</string>
 				<string>com.plyuto.splat</string>
+				<string>io.aswf.openvdb</string>
+				<string>io.aswf.materialx</string>
 			</array>
 			<key>QLSupportsSearchableItems</key>
 			<false/>
