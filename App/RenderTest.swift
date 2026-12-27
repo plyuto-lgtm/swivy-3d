@@ -251,4 +251,65 @@ enum RenderTest {
             exit(failed ? 1 : 0)
         }
     }
+
+    /// Swivy --sidebar file: opens and closes the sidebar and prints how smoothly the window follows.
+    /// The window stays behind all others and is almost invisible. Some of it must lie on the free desktop, or macOS doesn't draw it.
+    static func sidebar(_ path: String) {
+        Task {
+            guard let document = try? ModelDocument(contentsOf: URL(filePath: path), ofType: "") else { print("FAIL load"); exit(1) }
+            ViewerController.saveSuffix = " Test"
+            let controller = ViewerController()
+            document.addWindowController(controller)
+            let window = controller.window!
+            window.alphaValue = 0.02  // a window without any color would never be drawn
+            window.setContentSize(NSSize(width: CommandLine.arguments.last.flatMap(Double.init) ?? 1000, height: 850))
+            window.ignoresMouseEvents = true
+            window.setFrameOrigin(window.screen!.visibleFrame.origin)
+            window.orderBack(nil)
+            while !controller.isLoaded { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .seconds(3))
+            print("visible \(window.occlusionState.contains(.visible)), low power \(ProcessInfo.processInfo.isLowPowerModeEnabled)")
+            let draws = DrawCount()
+            var failed = false
+            func find(_ view: NSView) -> ModelView? { view as? ModelView ?? view.subviews.lazy.compactMap(find).first }
+            let model = find(window.contentView!)!
+            model.delegate = draws
+            for _ in 0..<6 {
+                let size = window.frame.size, before = draws.count, clock = FrameClock(window.screen!)
+                controller.toggleInspector(nil)
+                while model.isSliding { try? await Task.sleep(for: .milliseconds(5)) }
+                let count = draws.count - before
+                clock.stop()
+                // A wide model still gets its new size after that.
+                try? await Task.sleep(for: .milliseconds(600))
+                let gaps = clock.gaps.sorted(), free = model.superview!.safeAreaLayoutGuide.frame
+                let good = count < 5 && window.frame.size == size && abs(model.frame.midX - free.midX) < 1 && abs(model.frame.width - free.width) < 1
+                if !good { failed = true }
+                print(String(format: "%@ sidebar %@: model drawn %d times while it moves, %d frames, longest gap %.0f ms, %.0f ms of delays", good ? "ok  " : "FAIL", controller.isSidebarHidden ? "closes" : "opens ", count, gaps.count, (gaps.last ?? 0) * 1000, gaps.filter { $0 > 0.025 }.reduce(0) { $0 + $1 - 1.0 / 60 } * 1000))
+            }
+            exit(failed ? 1 : 0)
+        }
+    }
+}
+
+private final class DrawCount: NSObject, SCNSceneRendererDelegate {
+    private(set) nonisolated(unsafe) var count = 0
+    nonisolated func renderer(_ renderer: any SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) { count += 1 }
+}
+
+/// Notes the time between frames that the main thread could follow.
+private final class FrameClock: NSObject {
+    private(set) var gaps: [Double] = []
+    private var last: CFTimeInterval?, link: CADisplayLink?
+    init(_ screen: NSScreen) {
+        super.init()
+        link = screen.displayLink(target: self, selector: #selector(tick))
+        link?.add(to: .main, forMode: .common)
+    }
+    @objc private func tick() {
+        let now = CACurrentMediaTime()
+        if let last { gaps.append(now - last) }
+        last = now
+    }
+    func stop() { link?.invalidate() }
 }

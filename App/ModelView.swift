@@ -25,7 +25,7 @@ enum Angle: Int, CaseIterable {
 /// Shows one model. Drag rotates, two-finger scroll pans, pinch zooms.
 /// It draws only when something changes, so an idle window uses no power.
 final class ModelView: SCNView {
-    private struct Pose {
+    private struct Pose: Equatable {
         var target = SIMD3<Double>.zero
         var yaw = Angle.perspective.rotation.x, pitch = Angle.perspective.rotation.y
         var distance = 4.0
@@ -68,6 +68,16 @@ final class ModelView: SCNView {
     /// so its center is the center of the free area and the model never hides under the toolbar.
     var topInset = 0.0
     var onResize: (() -> Void)?
+    /// The sidebar is moving. The camera waits until it is done.
+    var isSliding = false {
+        didSet {
+            // The last picture keeps its size until the next one is ready. SceneKit would stretch it to the new width.
+            layer?.contentsGravity = isSliding ? .center : .resizeAspectFill
+            guard oldValue, !isSliding else { return }
+            let old = animation?.to ?? pose, new = settled(old)
+            if new != old { go(to: new, animated: true) }
+        }
+    }
     /// Called when the camera or the model turns.
     var onTurn: (() -> Void)?
     /// Called after a click. The second value is true when the click adds to the selection.
@@ -680,13 +690,19 @@ final class ModelView: SCNView {
         spin = .zero
     }
 
+    /// SceneKit draws again for every call, also when the size stays the same and the view only moves.
+    override func setFrameSize(_ size: NSSize) {
+        if size != frame.size { super.setFrameSize(size) }
+    }
+
     override func layout() {
         super.layout()
         if let superview { topInset = Double(superview.safeAreaInsets.top) }
         onResize?()
-        let settle = { self.fitted ? self.fitted($0) : self.contained($0) }
-        if let a = animation { animation = (a.from, settle(a.to), a.start) } else { pose = settle(pose); applyCamera() }
+        guard !isSliding else { return }
+        if let a = animation { animation = (a.from, settled(a.to), a.start) } else { pose = settled(pose); applyCamera() }
     }
+    private func settled(_ p: Pose) -> Pose { fitted ? fitted(p) : contained(p) }
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)

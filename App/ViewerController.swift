@@ -18,7 +18,7 @@ final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDel
 
     private let state = LayerState()
     private let backdrop: BackdropView
-    private let split = NSSplitViewController()
+    private let split = SplitController()
     private let sidebar: SidebarController
     private let inspector: NSSplitViewItem
     private static var corner = NSPoint.zero
@@ -79,6 +79,7 @@ final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDel
         }
         sidebar.layers.onOpen = { [weak self] in self?.focus([$0]) }
         modelView.onResize = { [weak self] in self?.fitToolbar() }
+        split.onSlide = { [weak self] in self?.slide($0) }
         modelView.onPick = { [weak self] in self?.pick(at: $0, adding: $1) }
 
         lookControl.target = self
@@ -220,6 +221,7 @@ final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDel
     @objc func zoomToFit(_ sender: Any?) { modelView.fit() }
     @objc func toggleOrthographic(_ sender: Any?) { modelView.isOrthographic.toggle() }
     @objc func toggleUpAxis(_ sender: Any?) { modelView.toggleZUp() }
+    var isLoaded: Bool { model != nil }
     var isSidebarHidden: Bool { inspector.isCollapsed }
     @objc func toggleInspector(_ sender: Any?) { split.toggleInspector(sender) }
     @objc func showAllLayers(_ sender: Any?) { state.showAll() }
@@ -279,13 +281,25 @@ final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDel
         fitToolbar()
     }
 
+    /// Drawing a heavy model for every step of the sidebar would make the whole window stutter.
+    /// So the model only moves along, and is drawn once at the start or the end.
+    private func slide(_ moving: Bool) {
+        let full = split.view.bounds.width
+        // The toolbar changes once too, while it has the room.
+        if moving, inspector.isCollapsed { fitToolbar(full - max(sidebar.view.frame.width, inspector.minimumThickness)) }
+        if moving { modelView.isSliding = true }
+        backdrop.hold(moving ? full : nil)
+        if !moving { modelView.isSliding = false; fitToolbar() }
+    }
+
     /// Narrow windows show only the icon of the other app and leave zoom to the trackpad and the View menu.
     /// AppKit could move the buttons to its » menu, but at some widths it never decides and keeps a whole core busy.
-    private func fitToolbar() {
-        let narrow = modelView.frame.width < 780
+    private func fitToolbar(_ width: Double? = nil) {
+        guard width != nil || !modelView.isSliding else { return }
+        let width = width ?? modelView.frame.width, narrow = width < 780
         if let zoomItem, zoomItem.isHidden != narrow { zoomItem.isHidden = narrow }
         guard let item = editorItem else { return }
-        let title = modelView.frame.width < 960 && !editors.isEmpty ? "" : item.label
+        let title = width < 960 && !editors.isEmpty ? "" : item.label
         if item.title != title { item.title = title }
     }
 
@@ -396,12 +410,31 @@ final class ViewerController: NSWindowController, NSWindowDelegate, NSToolbarDel
     func items(for pickerToolbarItem: NSSharingServicePickerToolbarItem) -> [Any] { file.map { [$0.0] } ?? [] }
 }
 
+/// Tells when the sidebar starts and stops to move, also from its own toolbar button.
+private final class SplitController: NSSplitViewController {
+    var onSlide: ((Bool) -> Void)?
+    private var slides = 0
+    override func toggleInspector(_ sender: Any?) {
+        slides += 1
+        onSlide?(true)
+        NSAnimationContext.runAnimationGroup { _ in super.toggleInspector(sender) } completionHandler: {
+            MainActor.assumeIsolated {
+                self.slides -= 1
+                if self.slides == 0 { self.onSlide?(false) }
+            }
+        }
+    }
+}
+
 /// The window background: a live blur of whatever is behind the window.
 /// macOS makes it solid by itself when Reduce Transparency is on.
 private final class BackdropView: NSVisualEffectView {
     private let modelView: ModelView
     private let axes: AxisView
     private let compass: NSView
+    /// The model view is as wide as the free area, or keeps one width while the sidebar moves.
+    private lazy var follows = modelView.widthAnchor.constraint(equalTo: safeAreaLayoutGuide.widthAnchor)
+    private lazy var held = modelView.widthAnchor.constraint(equalToConstant: 0)
     init(_ modelView: ModelView) {
         self.modelView = modelView
         axes = AxisView(modelView)
@@ -417,7 +450,7 @@ private final class BackdropView: NSVisualEffectView {
         let free = safeAreaLayoutGuide
         for v in [modelView, compass] { v.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            modelView.leadingAnchor.constraint(equalTo: free.leadingAnchor), modelView.trailingAnchor.constraint(equalTo: free.trailingAnchor),
+            modelView.centerXAnchor.constraint(equalTo: free.centerXAnchor), follows,
             modelView.topAnchor.constraint(equalTo: topAnchor), modelView.centerYAnchor.constraint(equalTo: free.centerYAnchor),
             compass.trailingAnchor.constraint(equalTo: free.trailingAnchor, constant: -12), compass.topAnchor.constraint(equalTo: free.topAnchor, constant: 8),
             compass.widthAnchor.constraint(equalToConstant: AxisView.size), compass.heightAnchor.constraint(equalToConstant: AxisView.size),
@@ -428,6 +461,14 @@ private final class BackdropView: NSVisualEffectView {
         }
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    /// Keeps the width of the model view, whatever happens around it.
+    func hold(_ width: Double?) {
+        // Never both at once, or the window would grow to make room for them.
+        (width == nil ? held : follows).isActive = false
+        if let width { held.constant = width }
+        (width == nil ? follows : held).isActive = true
+        layoutSubtreeIfNeeded()
+    }
     /// Loading and error screens lie on top of the model.
     func overlay(_ view: NSView) {
         view.translatesAutoresizingMaskIntoConstraints = false
