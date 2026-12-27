@@ -25,12 +25,18 @@ I work with a lot of versions of 3D models, both visual 3D and CAD. To find the 
 
 So I made Swivy 3D to solve my own problem:
 
-1. **Look.** Open a file, turn it around, look inside. Wrong version? Close it and open the next one.
+1. **Look.** Press Space in Finder, or open the file to look inside. Wrong version? Close it and open the next one.
 2. **Open it in your 3D editor.** When it's the right one, click **Open In**. Swivy 3D finds the 3D apps on your Mac that can open this file: Blender, Plasticity, Fusion and many more.
 
 You wait for the heavy app only once, for the right file. Swivy 3D itself is only a preview. It doesn't edit or convert your models.
 
 **About the name.** Swivy 3D is a small nod to [Swivel 3D](https://www.macintoshrepository.org/1496-swivel-3d), a 3D app for the Mac from Paracomp, from the late 1980s. This is a new app and has no connection to the old one.
+
+## Just press Space
+
+Select a 3D file in Finder and press **Space**, like you do with pictures and PDFs. The model opens in the normal macOS preview, and you don't have to open an app. Drag to rotate, pinch to zoom. Press Space again to close it.
+
+macOS can't do this on its own for STEP, 3MF, FBX, GLB and [many other formats](#formats). It starts to work after you put Swivy 3D in Applications and open it once.
 
 ## What it does
 
@@ -45,7 +51,6 @@ You wait for the heavy app only once, for the right file. Swivy 3D itself is onl
 </tr>
 </table>
 
-- **Press Space in Finder** to see a model without opening it.
 - **Make it the default** for a file type: open a file, then choose File > Always Open in Swivy 3D.
 - **Open In** opens the same file in your 3D editor.
 
@@ -110,7 +115,7 @@ Results for version 1.1.1:
 | **Blender** | BLEND, when Blender is installed |
 | **Saved picture only** | Fusion (F3D), Cinema 4D (C4D) |
 
-The Space preview shows all of them, except DXF, Blender, Fusion and Cinema 4D files. Apple's own preview shows STL, OBJ, PLY, USD, Collada and Alembic.
+With **Space** you can see all of them, except DXF, Blender, Fusion and Cinema 4D files. For STL, OBJ, PLY, USD, Collada and Alembic, macOS shows Apple's own preview.
 
 ## Build it
 
