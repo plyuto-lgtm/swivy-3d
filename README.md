@@ -184,4 +184,9 @@ The app is then in `build/dd/Build/Products/Release/Swivy 3D.app`. Copy it to Ap
 
 </details>
 
-Swivy 3D uses Open CASCADE, Draco, meshoptimizer, ufbx, cgltf, miniz and pugixml. They keep their own licenses, see [`Vendor/licenses`](Vendor/licenses).
+## License
+
+The code of Swivy 3D is open source under the [MIT license](LICENSE). You can use, change and share it.
+
+- **The name and the icon** are not part of the license. If you share your own version, please give it another name and icon.
+- **Code from others** keeps its own license: Open CASCADE (also the changed files in `Helper/OpenCASCADE/`), Draco, meshoptimizer, ufbx, cgltf, miniz, pugixml and the MaterialX noise. See [`Vendor/licenses`](Vendor/licenses).

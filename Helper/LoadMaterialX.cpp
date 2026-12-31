@@ -12,6 +12,7 @@ using V = simd_float4;
 using Xml = pugi::xml_node;
 
 // MARK: Noise, the same numbers as in the MaterialX library
+// It follows the MaterialX and Open Shading Language code, see Vendor/licenses/materialx-noise.txt.
 
 uint32_t rot(uint32_t x, int k) { return x << k | x >> (32 - k); }
 uint32_t mixed(uint32_t a, uint32_t b, uint32_t c) {
