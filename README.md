@@ -186,7 +186,9 @@ The app is then in `build/dd/Build/Products/Release/Swivy 3D.app`. Copy it to Ap
 
 ## License
 
-The code of Swivy 3D is open source under the [MIT license](LICENSE). You can use, change and share it.
+Swivy 3D is free and source available, under the [MIT license with the Commons Clause](LICENSE).
 
+- **You can** use it for free, also at work, and change and share the code.
+- **You can't** sell it, or sell a product that is mostly Swivy 3D.
 - **The name and the icon** are not part of the license. If you share your own version, please give it another name and icon.
 - **Code from others** keeps its own license: Open CASCADE (also the changed files in `Helper/OpenCASCADE/`), Draco, meshoptimizer, ufbx, cgltf, miniz, pugixml and the MaterialX noise. See [`Vendor/licenses`](Vendor/licenses).
